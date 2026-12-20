@@ -479,11 +479,11 @@
     },
     "PublicProfile": {
       "title": "PublicProfile",
-      "description": "Non-PII public academic snapshot searchable by visitors and signed-in students. Never stores email, custom topics, or revisions.",
+      "description": "Non-PII public academic snapshot accessible strictly by exact unique user ID or direct link (listing disabled). Never stores email, custom topics, or revisions.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "handle": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9][a-z0-9_\\-]{2,29}$" },
+        "handle": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9][a-z0-9_\\-]{2,29}$", "description": "Required unique lowercase public user ID." },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "searchName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "photoURL": { "type": "string", "maxLength": 70000 },
@@ -517,6 +517,7 @@
       },
       "required": [
         "userId",
+        "handle",
         "displayName",
         "searchName",
         "hscCompletedChapters",
@@ -595,7 +596,7 @@
     },
     "/publicProfiles/{userId}": {
       "schema": { "$ref": "#/entities/PublicProfile" },
-      "description": "Publicly searchable, non-PII academic snapshot (progress, potential marks, exam results) writable only by the owner."
+      "description": "Non-PII academic snapshot (progress, potential marks, exam results) readable strictly by exact lookup (no listing allowed) and writable only by the owner."
     },
     "/handles/{handle}": {
       "schema": { "$ref": "#/entities/HandleClaim" },

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { getSubjectMetaById } from '../data/universalData';
 import {
   checkHandleAvailability,
+  fetchPublicProfileByHandle,
   fetchPublicProfileById,
-  fetchPublicProfilesDirectory,
   persistUpdateStudentProfile,
 } from '../services/studyWorldStore';
 import type { PublicStudentProfile, StudentWorkspaceData } from '../types/studyWorld';
@@ -16,7 +16,6 @@ import {
 import {
   buildPublicProfileSnapshot,
   buildShareProfileUrl,
-  filterPublicProfiles,
   isValidHandle,
   normalizeHandle,
   safeExternalPhotoUrl,
@@ -112,10 +111,12 @@ export function StudentSearchModal({
   onRequestSignIn?: () => void;
   onUpdateWorkspace?: React.Dispatch<React.SetStateAction<StudentWorkspaceData | null>>;
 }) {
-  const [profiles, setProfiles] = useState<PublicStudentProfile[]>([]);
-  const [loadingList, setLoadingList] = useState(false);
-  const [listError, setListError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchingHandle, setSearchingHandle] = useState(false);
+  const [searchOutcome, setSearchOutcome] = useState<
+    'idle' | 'invalid' | 'not_found' | 'error'
+  >('idle');
+  const [lastSearchedHandle, setLastSearchedHandle] = useState<string>('');
 
   const [selectedProfile, setSelectedProfile] = useState<PublicStudentProfile | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -137,34 +138,19 @@ export function StudentSearchModal({
   const [profileEditError, setProfileEditError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadDirectory = async () => {
-    setLoadingList(true);
-    setListError(null);
-    try {
-      const list = await fetchPublicProfilesDirectory();
-      setProfiles(list);
-    } catch {
-      setListError('Could not load student profiles right now. Please try again.');
-    } finally {
-      setLoadingList(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!isOpen) return;
-    void loadDirectory();
-  }, [isOpen]);
-
   useEffect(() => {
     if (!isOpen) return;
     setEditingProfile(false);
     setProfileSaveMsg(null);
     setProfileEditError(null);
     setHandleStatus('idle');
+    setSearchOutcome('idle');
+    setLastSearchedHandle('');
 
     if (!initialProfileId) {
       setSelectedProfile(null);
       setDetailError(null);
+      setSearchQuery('');
       return;
     }
 
@@ -186,7 +172,7 @@ export function StudentSearchModal({
         if (cancelled) return;
         if (!profile) {
           setSelectedProfile(null);
-          setDetailError('No public student profile was found for this link.');
+          setDetailError('No student profile was found for this link.');
         } else {
           setSelectedProfile(profile);
         }
@@ -215,11 +201,42 @@ export function StudentSearchModal({
 
   if (!isOpen) return null;
 
-  const filteredProfiles = filterPublicProfiles(profiles, searchQuery);
   const isOwnProfile =
     selectedProfile !== null &&
     currentUserId !== null &&
     selectedProfile.userId === currentUserId;
+
+  const handleSearchByHandle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = normalizeHandle(searchQuery);
+    setSearchQuery(cleaned);
+    setDetailError(null);
+    setProfileSaveMsg(null);
+    if (!cleaned || !isValidHandle(cleaned)) {
+      setLastSearchedHandle(cleaned);
+      setSearchOutcome('invalid');
+      return;
+    }
+    setSearchingHandle(true);
+    setSearchOutcome('idle');
+    setLastSearchedHandle(cleaned);
+    try {
+      const result = await fetchPublicProfileByHandle(cleaned);
+      if (result.status === 'invalid') {
+        setSearchOutcome('invalid');
+      } else if (result.status === 'not_found') {
+        setSearchOutcome('not_found');
+      } else {
+        setSelectedProfile(result.profile);
+        setEditingProfile(false);
+        setActiveTab('progress');
+      }
+    } catch {
+      setSearchOutcome('error');
+    } finally {
+      setSearchingHandle(false);
+    }
+  };
 
   const handleCopyLink = async (identifier: string) => {
     const shareUrl = buildShareProfileUrl(window.location.origin, identifier);
@@ -314,11 +331,12 @@ export function StudentSearchModal({
       return;
     }
 
-    const normalizedHandle = draftHandle.trim() ? normalizeHandle(draftHandle) : '';
-    if (normalizedHandle && !isValidHandle(normalizedHandle)) {
+    const normalizedHandle = normalizeHandle(draftHandle);
+    setDraftHandle(normalizedHandle);
+    if (!isValidHandle(normalizedHandle)) {
       setHandleStatus('invalid');
       setProfileEditError(
-        'User ID must be 3–30 lowercase letters, numbers, _ or -, starting with a letter or number.'
+        'A unique user ID is required (3–30 lowercase letters, numbers, _ or -, starting with a letter or number).'
       );
       return;
     }
@@ -354,14 +372,8 @@ export function StudentSearchModal({
 
       const freshPublic = buildPublicProfileSnapshot(nextWorkspace);
       setSelectedProfile(freshPublic);
-      setProfiles((prev) => {
-        const exists = prev.some((p) => p.userId === freshPublic.userId);
-        return exists
-          ? prev.map((p) => (p.userId === freshPublic.userId ? freshPublic : p))
-          : [freshPublic, ...prev];
-      });
       setEditingProfile(false);
-      setHandleStatus(saved.handle ? 'mine' : 'idle');
+      setHandleStatus('mine');
       setProfileSaveMsg('Profile updated and synced.');
     } catch (err) {
       setProfileEditError(
@@ -418,14 +430,14 @@ export function StudentSearchModal({
                   ? isOwnProfile
                     ? 'My Public Profile'
                     : selectedProfile.displayName
-                  : 'Search Student Profiles'}
+                  : 'Find Student by User ID'}
               </h2>
               <p className="text-[11px] sm:text-xs font-medium text-m3-onSurfaceVariant truncate">
                 {selectedProfile
                   ? isOwnProfile
-                    ? 'Exact view others see when searching your profile'
+                    ? 'Exact view others see when searching your user ID'
                     : 'Read-only · Progress, potential & exams'
-                  : 'Progress, potential marks & exam results'}
+                  : 'Exact @user_id lookup only'}
               </p>
             </div>
           </div>
@@ -478,7 +490,7 @@ export function StudentSearchModal({
                 onClick={() => setDetailError(null)}
                 className="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-xs font-bold text-rose-700 cursor-pointer"
               >
-                Browse Directory
+                Search by User ID
               </button>
             </div>
           )}
@@ -739,7 +751,7 @@ export function StudentSearchModal({
 
                     <div className="flex flex-col gap-1.5">
                       <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-m3-onSurfaceVariant">
-                        Unique User ID (Optional)
+                        Unique User ID <span className="text-rose-600">*</span>
                       </span>
                       <div className="flex items-center gap-2">
                         <div className="relative flex-1 min-w-0">
@@ -751,6 +763,7 @@ export function StudentSearchModal({
                           </span>
                           <input
                             type="text"
+                            required
                             maxLength={30}
                             value={draftHandle}
                             onChange={(e) => {
@@ -1084,163 +1097,113 @@ export function StudentSearchModal({
             </div>
           )}
 
-          {/* Search Directory List View */}
+          {/* Exact User ID Search View (no account listing) */}
           {!loadingDetail && !selectedProfile && (
-            <>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <label className="relative flex-1 min-w-0">
-                    <span
-                      className="material-symbols-rounded text-[19px] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                      aria-hidden="true"
-                    >
+            <div className="flex flex-col gap-4">
+              <form
+                onSubmit={(e) => void handleSearchByHandle(e)}
+                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+              >
+                <div className="relative flex-1 min-w-0">
+                  <span
+                    className="text-sm font-bold text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  >
+                    @
+                  </span>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      if (searchOutcome !== 'idle') setSearchOutcome('idle');
+                    }}
+                    placeholder="Enter exact user_id (e.g. rahim_2028)"
+                    aria-label="Enter exact student user ID"
+                    autoFocus
+                    maxLength={31}
+                    className="w-full pl-8 pr-4 py-2.5 rounded-2xl bg-m3-surface border border-m3-outline text-sm font-semibold text-m3-onSurface placeholder:font-medium placeholder:text-slate-400 focus:outline-none focus:border-m3-primary shadow-sm"
+                  />
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="submit"
+                    disabled={searchingHandle || !searchQuery.trim()}
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-2xl bg-m3-onSurface hover:bg-slate-800 disabled:opacity-50 text-white text-xs sm:text-sm font-bold transition cursor-pointer whitespace-nowrap"
+                  >
+                    <span className="material-symbols-rounded text-[17px]" aria-hidden="true">
                       search
                     </span>
-                    <input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search by name or @user_id..."
-                      aria-label="Search student by name or user ID"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-m3-surface border border-m3-outline text-sm font-medium text-m3-onSurface placeholder:text-slate-400 focus:outline-none focus:border-m3-primary shadow-sm"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => void loadDirectory()}
-                    disabled={loadingList}
-                    aria-label="Refresh student directory"
-                    className="inline-flex items-center justify-center w-10 h-10 rounded-2xl bg-m3-surface border border-m3-outline text-m3-onSurfaceVariant hover:text-m3-onSurface transition cursor-pointer shrink-0"
-                  >
-                    <span
-                      className={`material-symbols-rounded text-[19px] ${loadingList ? 'animate-spin' : ''}`}
-                      aria-hidden="true"
+                    <span>{searchingHandle ? 'Searching...' : 'Search'}</span>
+                  </button>
+                  {myShareIdentifier && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyLink(myShareIdentifier)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-m3-primarySoft hover:bg-blue-100/80 text-m3-primary text-xs font-bold transition cursor-pointer whitespace-nowrap"
                     >
-                      refresh
-                    </span>
-                  </button>
+                      <span className="material-symbols-rounded text-[16px]" aria-hidden="true">
+                        {copiedId === myShareIdentifier ? 'check' : 'share'}
+                      </span>
+                      <span>{copiedId === myShareIdentifier ? 'Copied' : 'My Link'}</span>
+                    </button>
+                  )}
                 </div>
-                {myShareIdentifier && (
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyLink(myShareIdentifier)}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-m3-primarySoft hover:bg-blue-100/80 text-m3-primary text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <span className="material-symbols-rounded text-[16px]" aria-hidden="true">
-                      {copiedId === myShareIdentifier ? 'check' : 'share'}
-                    </span>
-                    <span>{copiedId === myShareIdentifier ? 'Link Copied' : 'Copy My Link'}</span>
-                  </button>
-                )}
-              </div>
+              </form>
 
-              {listError && (
-                <div role="alert" className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs sm:text-sm font-semibold text-rose-700">
-                  {listError}
-                </div>
-              )}
-
-              {loadingList && (
-                <div className="py-10 flex flex-col items-center gap-2 text-m3-onSurfaceVariant">
-                  <span className="material-symbols-rounded text-[26px] text-m3-primary animate-spin" aria-hidden="true">
+              {searchingHandle && (
+                <div className="py-12 flex flex-col items-center gap-2.5 text-m3-onSurfaceVariant">
+                  <span className="material-symbols-rounded text-[28px] text-m3-primary animate-spin" aria-hidden="true">
                     progress_activity
                   </span>
-                  <span className="text-xs font-semibold">Loading student profiles...</span>
+                  <span className="text-xs sm:text-sm font-semibold">
+                    Looking up @{lastSearchedHandle}...
+                  </span>
                 </div>
               )}
 
-              {!loadingList && !listError && filteredProfiles.length === 0 && (
-                <div className="bg-m3-surface rounded-command border border-m3-outline p-10 text-center flex flex-col items-center gap-2">
+              {!searchingHandle && searchOutcome === 'error' && (
+                <div role="alert" className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs sm:text-sm font-semibold text-rose-700">
+                  Could not search right now. Please check your connection and try again.
+                </div>
+              )}
+
+              {!searchingHandle && searchOutcome === 'invalid' && (
+                <div role="alert" className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs sm:text-sm font-semibold text-amber-800">
+                  Enter a valid user ID: 3–30 lowercase letters, numbers, underscores (_), or hyphens (-), starting with a letter or number.
+                </div>
+              )}
+
+              {!searchingHandle && searchOutcome === 'not_found' && (
+                <div className="bg-m3-surface rounded-command border border-m3-outline p-9 sm:p-10 text-center flex flex-col items-center gap-2">
                   <span className="material-symbols-rounded text-[36px] text-slate-300" aria-hidden="true">
-                    group
+                    person_off
                   </span>
                   <h3 className="text-base font-extrabold text-m3-onSurface">
-                    {searchQuery.trim() ? 'No matching students found' : 'No public profiles yet'}
+                    No account found for @{lastSearchedHandle}
                   </h3>
                   <p className="text-xs sm:text-sm text-m3-onSurfaceVariant max-w-md">
-                    {searchQuery.trim()
-                      ? 'Try searching by another name or unique @user_id.'
-                      : 'Sign in with Google to create your workspace — your progress, potential marks, and exam results will appear here automatically.'}
+                    Double-check the exact spelling of the student&apos;s unique user ID. Accounts are private and cannot be browsed.
                   </p>
                 </div>
               )}
 
-              {!loadingList && !listError && filteredProfiles.length > 0 && (
-                <div className="flex flex-col gap-2.5">
-                  {filteredProfiles.map((profile) => {
-                    const isSelf = currentUserId !== null && profile.userId === currentUserId;
-                    return (
-                      <button
-                        key={profile.userId}
-                        type="button"
-                        onClick={() => {
-                          setSelectedProfile(profile);
-                          setEditingProfile(false);
-                          setProfileSaveMsg(null);
-                          setActiveTab('progress');
-                        }}
-                        className="w-full text-left bg-m3-surface hover:border-m3-primary/50 rounded-2xl border border-m3-outline p-4 shadow-sm hover:shadow-md transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <Avatar name={profile.displayName} photoURL={profile.photoURL} size="sm" />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-extrabold text-m3-onSurface truncate">
-                                {profile.displayName}
-                              </span>
-                              {profile.handle && (
-                                <span className="text-[11px] font-bold text-m3-primary">
-                                  @{profile.handle}
-                                </span>
-                              )}
-                              {isSelf && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-m3-primarySoft text-m3-primary">
-                                  You
-                                </span>
-                              )}
-                            </div>
-                            <span className="block text-[11px] font-medium text-m3-onSurfaceVariant truncate">
-                              {profile.hscCompletedChapters}/{profile.hscTotalChapters} chapters ·{' '}
-                              {profile.potentialAssessedCount}/13 assessed
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0 pl-12 sm:pl-0">
-                          <div className="text-left sm:text-right">
-                            <span className="block text-[10px] font-bold uppercase tracking-wider text-m3-onSurfaceVariant">
-                              HSC
-                            </span>
-                            <span className="block text-sm font-extrabold tabular-nums text-m3-primary">
-                              {profile.hscPercent}%
-                            </span>
-                          </div>
-                          <div className="text-left sm:text-right">
-                            <span className="block text-[10px] font-bold uppercase tracking-wider text-m3-onSurfaceVariant">
-                              Potential
-                            </span>
-                            <span className="block text-sm font-extrabold tabular-nums text-m3-onSurface">
-                              {profile.potentialTotal !== null ? profile.potentialTotal : '—'}
-                            </span>
-                          </div>
-                          <div className="text-left sm:text-right">
-                            <span className="block text-[10px] font-bold uppercase tracking-wider text-m3-onSurfaceVariant">
-                              Exams
-                            </span>
-                            <span className="block text-sm font-extrabold tabular-nums text-emerald-700">
-                              {profile.medicalExamCount + profile.duExamCount}
-                            </span>
-                          </div>
-                          <span className="material-symbols-rounded text-[19px] text-slate-400" aria-hidden="true">
-                            chevron_right
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
+              {!searchingHandle && searchOutcome === 'idle' && (
+                <div className="bg-m3-surface rounded-command border border-m3-outline p-9 sm:p-12 text-center flex flex-col items-center gap-2.5">
+                  <div className="w-12 h-12 rounded-2xl bg-m3-primarySoft text-m3-primary flex items-center justify-center mb-1">
+                    <span className="material-symbols-rounded text-[26px]" aria-hidden="true">
+                      manage_search
+                    </span>
+                  </div>
+                  <h3 className="text-base sm:text-lg font-extrabold text-m3-onSurface">
+                    Search by exact unique user ID
+                  </h3>
+                  <p className="text-xs sm:text-sm text-m3-onSurfaceVariant max-w-md leading-relaxed">
+                    Student accounts are hidden from browsing for privacy. Enter a classmate&apos;s exact <span className="font-bold text-m3-onSurface">@user_id</span> above to view their read-only progress, potential marks, and exam results.
+                  </p>
                 </div>
               )}
-            </>
+            </div>
           )}
         </div>
       </div>

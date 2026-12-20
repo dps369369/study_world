@@ -62,12 +62,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const ws = await ensureAndLoadUserWorkspace(nextUser);
         setWorkspace(ws);
-        // Ensure every signed-in student has an up-to-date non-PII public profile snapshot
-        const digest = getPublicProfileDigest(buildPublicProfileSnapshot(ws));
-        lastPublicDigestRef.current = digest;
-        void persistPublicProfile(ws).catch((err) => {
-          console.error('Public profile initial sync failed:', err);
-        });
+        // Publish public snapshot only once the student has claimed a required unique user ID
+        if (ws.handle) {
+          const digest = getPublicProfileDigest(buildPublicProfileSnapshot(ws));
+          lastPublicDigestRef.current = digest;
+          void persistPublicProfile(ws).catch((err) => {
+            console.error('Public profile initial sync failed:', err);
+          });
+        } else {
+          lastPublicDigestRef.current = null;
+        }
       } catch (err) {
         console.error('Failed to load workspace:', err);
         setAuthError(
@@ -83,7 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Debounced sync when progress, potential marks, or exam results change (never triggers on revision edits)
   useEffect(() => {
-    if (!workspace || !user) return;
+    if (!workspace || !user || !workspace.handle) return;
     const digest = getPublicProfileDigest(buildPublicProfileSnapshot(workspace));
     if (digest === lastPublicDigestRef.current) return;
 

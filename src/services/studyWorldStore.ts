@@ -719,6 +719,9 @@ function mapDocToPublicProfile(raw: Record<string, unknown>): PublicStudentProfi
 
 export async function persistPublicProfile(workspace: StudentWorkspaceData): Promise<void> {
   const snapshot = buildPublicProfileSnapshot(workspace);
+  if (!snapshot.handle || !isValidHandle(snapshot.handle)) {
+    return;
+  }
   const path = `publicProfiles/${snapshot.userId}`;
   try {
     await setDoc(doc(db, 'publicProfiles', snapshot.userId), {
@@ -730,16 +733,29 @@ export async function persistPublicProfile(workspace: StudentWorkspaceData): Pro
   }
 }
 
-export async function fetchPublicProfilesDirectory(): Promise<PublicStudentProfile[]> {
+export async function fetchPublicProfileByHandle(
+  rawHandle: string
+): Promise<{ status: 'found'; profile: PublicStudentProfile } | { status: 'not_found' } | { status: 'invalid' }> {
+  const normalized = normalizeHandle(rawHandle);
+  if (!isValidHandle(normalized)) {
+    return { status: 'invalid' };
+  }
   try {
-    const snap = await getDocs(query(collection(db, 'publicProfiles'), limit(50)));
-    const items: PublicStudentProfile[] = [];
-    snap.forEach((d) => {
-      items.push(mapDocToPublicProfile(d.data() as Record<string, unknown>));
-    });
-    return items.sort((a, b) => b.hscPercent - a.hscPercent || a.displayName.localeCompare(b.displayName));
+    const handleSnap = await getDoc(doc(db, 'handles', normalized));
+    if (!handleSnap.exists()) {
+      return { status: 'not_found' };
+    }
+    const ownerId = (handleSnap.data() as { userId?: string }).userId;
+    if (!ownerId || !SAFE_ID_PATTERN.test(ownerId)) {
+      return { status: 'not_found' };
+    }
+    const profileSnap = await getDoc(doc(db, 'publicProfiles', ownerId));
+    if (!profileSnap.exists()) {
+      return { status: 'not_found' };
+    }
+    return { status: 'found', profile: mapDocToPublicProfile(profileSnap.data() as Record<string, unknown>) };
   } catch (error) {
-    console.error('Could not load public profiles:', error);
+    console.error('Could not look up student by user ID:', error);
     throw error;
   }
 }
@@ -794,17 +810,16 @@ export async function persistUpdateStudentProfile(options: {
   displayName: string;
   handle: string;
   photoURL: string | null;
-}): Promise<{ displayName: string; handle: string | null; photoURL: string | null }> {
+}): Promise<{ displayName: string; handle: string; photoURL: string | null }> {
   const uid = options.workspace.userId;
   const cleanName = sanitizeText(options.displayName, 120);
   if (!cleanName) {
     throw new Error('Display name cannot be empty.');
   }
 
-  const rawHandle = options.handle.trim();
-  const normalizedHandle = rawHandle ? normalizeHandle(rawHandle) : null;
-  if (normalizedHandle !== null && !isValidHandle(normalizedHandle)) {
-    throw new Error('User ID must be 3–30 lowercase letters, numbers, _ or -, starting with a letter or number.');
+  const normalizedHandle = normalizeHandle(options.handle);
+  if (!isValidHandle(normalizedHandle)) {
+    throw new Error('A unique user ID is required (3–30 lowercase letters, numbers, _ or -, starting with a letter or number).');
   }
 
   const cleanPhoto = safeExternalPhotoUrl(options.photoURL);

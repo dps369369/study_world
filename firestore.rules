@@ -280,7 +280,7 @@ service cloud.firestore {
 
     function isValidPublicProfile(data, userId) {
       return data.keys().hasAll([
-          'userId', 'displayName', 'searchName', 'photoURL',
+          'userId', 'handle', 'displayName', 'searchName', 'photoURL',
           'hscCompletedChapters', 'hscTotalChapters', 'hscPercent',
           'collegeSyllabusName', 'collegeSyllabusCompleted', 'collegeSyllabusTotal', 'collegeSyllabusPercent',
           'potentialTotal', 'potentialMaxTotal', 'potentialAssessedCount', 'potentialGrade', 'potentialGpa',
@@ -300,7 +300,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid
-        && (!('handle' in data) || isValidNullableHandle(data.handle))
+        && isValidHandle(data.handle)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
         && data.searchName is string && data.searchName.size() >= 1 && data.searchName.size() <= 120
         && isValidNullableAvatarUrl(data.photoURL)
@@ -347,18 +347,20 @@ service cloud.firestore {
       allow delete: if isOwner(existing().userId) && isValidHandle(handle);
     }
 
-    // 0b. Public Academic Snapshots (Zero PII; readable by visitors & students; writable strictly by owner)
+    // 0b. Public Academic Snapshots (Zero PII; exact lookup only, NO listing/browsing allowed; requires claimed handle)
     match /publicProfiles/{userId} {
       allow get: if isValidId(userId);
-      allow list: if request.query.limit != null && request.query.limit <= 50;
+      allow list: if false;
       allow create: if isOwner(userId)
         && isValidId(userId)
         && isValidPublicProfile(incoming(), userId)
+        && getAfter(/databases/$(database)/documents/handles/$(incoming().handle)).data.userId == userId
         && incoming().updatedAt == request.time;
       allow update: if isOwner(userId)
         && isValidId(userId)
         && isValidPublicProfile(incoming(), userId)
         && incoming().userId == existing().userId
+        && getAfter(/databases/$(database)/documents/handles/$(incoming().handle)).data.userId == userId
         && incoming().updatedAt == request.time;
       allow delete: if isOwner(userId) && isValidId(userId);
     }

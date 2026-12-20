@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { AuthGate } from './components/AuthGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
+import { RequireUserIdGate } from './components/RequireUserIdGate';
 import { StudentSearchModal } from './components/StudentSearchModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ExamsPage } from './pages/ExamsPage';
@@ -18,7 +19,7 @@ import type { PageId } from './types/studyWorld';
 import { extractProfileIdFromSearch } from './utils/publicProfile';
 
 function StudyWorldShell() {
-  const { user, authReady, workspaceLoading, workspace, setWorkspace, signInWithGoogle } = useAuth();
+  const { user, authReady, workspaceLoading, workspace, setWorkspace, signInWithGoogle, signOutUser } = useAuth();
   const [activePage, setActivePage] = useState<PageId>('home');
   const [searchOpen, setSearchOpen] = useState(false);
   const [linkedProfileId, setLinkedProfileId] = useState<string | null>(null);
@@ -102,6 +103,19 @@ function StudyWorldShell() {
           </p>
         </div>
       </div>
+    );
+  }
+
+  if (!workspace.handle) {
+    return (
+      <RequireUserIdGate
+        workspace={workspace}
+        googlePhotoURL={user.photoURL}
+        onComplete={(updated) => setWorkspace(updated)}
+        onSignOut={() => {
+          void signOutUser();
+        }}
+      />
     );
   }
 
