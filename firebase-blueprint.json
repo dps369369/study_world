@@ -1,0 +1,605 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private student account profile isolated to the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Student display name from Google profile."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified Google account email (private PII)."
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{2,29}$",
+          "description": "Optional unique lowercase public user ID."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 70000,
+          "description": "Optional HTTPS avatar URL or compressed base64 jpeg/png/webp data URL (<= 70 KB)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["userId", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMeta": {
+      "title": "WorkspaceMeta",
+      "description": "Per-user workspace initialization and Saturday carry-forward metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastCarriedForwardSatIso": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Most recent Saturday ISO date for which carry-forward ran, or null."
+        },
+        "initializedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "initializedAt", "updatedAt"]
+    },
+    "SubjectProgress": {
+      "title": "SubjectProgress",
+      "description": "Completed chapter and topic IDs for a single HSC subject paper.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "completedChapterIds": {
+          "type": "array",
+          "description": "Completed universal chapter IDs (max 40 per subject)."
+        },
+        "completedTopicIds": {
+          "type": "array",
+          "description": "Completed universal or custom topic IDs (max 200 per subject)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "subjectId", "completedChapterIds", "completedTopicIds", "updatedAt"]
+    },
+    "CustomTopic": {
+      "title": "CustomTopic",
+      "description": "Per-user custom topic attached to a universal chapter ID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "chapterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "topicId", "subjectId", "chapterId", "title", "createdAt"]
+    },
+    "PotentialMarkPaper": {
+      "title": "PotentialMarkPaper",
+      "description": "Weekly potential mark state for a single HSC paper with strict Saturday-only mark edits.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "previousMark": {
+          "type": "integer",
+          "description": "Previous Saturday mark (0-100) or null if unassessed."
+        },
+        "currentMark": {
+          "type": "integer",
+          "description": "Current mark (0-100) or null if unassessed."
+        },
+        "targetMark": {
+          "type": "integer",
+          "description": "Personal target mark (0-100) editable anytime, or null."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unassessed", "assessed", "pending"]
+        },
+        "history": {
+          "type": "array",
+          "description": "Chronological weekly mark snapshots (max 260 entries)."
+        },
+        "lastAssessedWeekIso": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "subjectId", "status", "history", "updatedAt"]
+    },
+    "PotentialMarkHistoryEntry": {
+      "title": "PotentialMarkHistoryEntry",
+      "description": "Chronological weekly self-assessment log entry.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "week": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "weekIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "prev": {
+          "type": "integer",
+          "description": "Previous mark (0-100) or null."
+        },
+        "mark": {
+          "type": "integer",
+          "description": "Recorded mark (0-100) or null."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unassessed", "assessed", "pending"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "entryId", "week", "date", "weekIso", "subjectId", "status", "createdAt", "updatedAt"]
+    },
+    "CollegeExam": {
+      "title": "CollegeExam",
+      "description": "Personal college exam schedule entry with linked syllabus chapter IDs.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "examId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "syllabusChapterIds": {
+          "type": "array",
+          "description": "Selected universal chapter IDs for this exam (max 200)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "examId", "name", "date", "syllabusChapterIds", "createdAt", "updatedAt"]
+    },
+    "AdmissionTrack": {
+      "title": "AdmissionTrack",
+      "description": "Personal admission track configuration (Medical or Dhaka University).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackId": {
+          "type": "string",
+          "enum": ["medical", "dhaka-university"]
+        },
+        "nextExamDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "maxMarks": {
+          "type": "integer",
+          "description": "Maximum marks for mock exams in this track (default 100)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "trackId", "maxMarks", "updatedAt"]
+    },
+    "AdmissionExamRecord": {
+      "title": "AdmissionExamRecord",
+      "description": "Single recorded mock exam score for Medical or Dhaka University.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackId": {
+          "type": "string",
+          "enum": ["medical", "dhaka-university"]
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "marks": {
+          "type": "integer",
+          "description": "Mock exam score obtained (0-500)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "recordId", "trackId", "date", "marks", "createdAt"]
+    },
+    "RevisionItem": {
+      "title": "RevisionItem",
+      "description": "Scheduled, completed, or missed spaced-repetition revision session.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "revisionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "chapterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "chapterNum": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "cycle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isoDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "shiftedDays": {
+          "type": "integer"
+        },
+        "accent": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "enum": ["upcoming", "completed", "missed"]
+        },
+        "lastRevisedIso": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "completedAtIso": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "revisionId",
+        "subjectId",
+        "chapterId",
+        "subject",
+        "chapterNum",
+        "title",
+        "cycle",
+        "isoDate",
+        "shiftedDays",
+        "accent",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Non-PII public academic snapshot searchable by visitors and signed-in students. Never stores email, custom topics, or revisions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "handle": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9][a-z0-9_\\-]{2,29}$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "searchName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 70000 },
+        "hscCompletedChapters": { "type": "integer" },
+        "hscTotalChapters": { "type": "integer" },
+        "hscPercent": { "type": "integer" },
+        "collegeSyllabusName": { "type": "string", "maxLength": 120 },
+        "collegeSyllabusCompleted": { "type": "integer" },
+        "collegeSyllabusTotal": { "type": "integer" },
+        "collegeSyllabusPercent": { "type": "integer" },
+        "potentialTotal": { "type": "integer" },
+        "potentialMaxTotal": { "type": "integer" },
+        "potentialAssessedCount": { "type": "integer" },
+        "potentialGrade": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "potentialGpa": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "subjects": { "type": "array", "description": "Up to 13 HSC paper progress and potential mark summaries." },
+        "collegeExams": { "type": "array", "description": "Up to 30 college exam syllabus completion summaries." },
+        "medicalNextDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "medicalMaxMarks": { "type": "integer" },
+        "medicalLatestMarks": { "type": "integer" },
+        "medicalAverageMarks": { "type": "number" },
+        "medicalExamCount": { "type": "integer" },
+        "medicalRecentMarks": { "type": "array", "description": "Up to 20 recent Medical mock scores." },
+        "duNextDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "duMaxMarks": { "type": "integer" },
+        "duLatestMarks": { "type": "integer" },
+        "duAverageMarks": { "type": "number" },
+        "duExamCount": { "type": "integer" },
+        "duRecentMarks": { "type": "array", "description": "Up to 20 recent Dhaka University mock scores." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "searchName",
+        "hscCompletedChapters",
+        "hscTotalChapters",
+        "hscPercent",
+        "collegeSyllabusCompleted",
+        "collegeSyllabusTotal",
+        "collegeSyllabusPercent",
+        "potentialMaxTotal",
+        "potentialAssessedCount",
+        "potentialGrade",
+        "potentialGpa",
+        "subjects",
+        "collegeExams",
+        "medicalMaxMarks",
+        "medicalExamCount",
+        "medicalRecentMarks",
+        "duMaxMarks",
+        "duExamCount",
+        "duRecentMarks",
+        "updatedAt"
+      ]
+    },
+    "HandleClaim": {
+      "title": "HandleClaim",
+      "description": "Atomic unique username/user ID reservation mapping a lowercase handle to its owning Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "handle": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9][a-z0-9_\\-]{2,29}$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["handle", "userId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student profile document containing PII, accessible strictly by the owner."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMeta" },
+      "description": "Per-user workspace metadata (settingId: 'workspace')."
+    },
+    "/users/{userId}/subjectProgress/{subjectId}": {
+      "schema": { "$ref": "#/entities/SubjectProgress" },
+      "description": "Per-subject chapter and topic completion IDs."
+    },
+    "/users/{userId}/customTopics/{topicId}": {
+      "schema": { "$ref": "#/entities/CustomTopic" },
+      "description": "Per-user custom topics attached to universal chapters."
+    },
+    "/users/{userId}/potentialMarks/{subjectId}": {
+      "schema": { "$ref": "#/entities/PotentialMarkPaper" },
+      "description": "Weekly potential marks per paper. Mark values locked Sunday-Friday; targetMark editable anytime."
+    },
+    "/users/{userId}/potentialMarkHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/PotentialMarkHistoryEntry" },
+      "description": "Chronological weekly potential mark assessment history log."
+    },
+    "/users/{userId}/collegeExams/{examId}": {
+      "schema": { "$ref": "#/entities/CollegeExam" },
+      "description": "Personal college exam schedule entries with syllabus chapter IDs."
+    },
+    "/users/{userId}/admissionTracks/{trackId}": {
+      "schema": { "$ref": "#/entities/AdmissionTrack" },
+      "description": "Personal Medical and Dhaka University admission track configurations."
+    },
+    "/users/{userId}/admissionRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/AdmissionExamRecord" },
+      "description": "Personal mock exam scores for admission tracks."
+    },
+    "/users/{userId}/revisions/{revisionId}": {
+      "schema": { "$ref": "#/entities/RevisionItem" },
+      "description": "Personal spaced-repetition revision sessions."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Publicly searchable, non-PII academic snapshot (progress, potential marks, exam results) writable only by the owner."
+    },
+    "/handles/{handle}": {
+      "schema": { "$ref": "#/entities/HandleClaim" },
+      "description": "Unique lowercase user ID reservations allowing direct profile lookup by handle."
+    }
+  }
+}

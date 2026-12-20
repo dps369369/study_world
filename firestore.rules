@@ -1,0 +1,571 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHandle(handle) {
+      return handle is string && handle.size() >= 3 && handle.size() <= 30 && handle.matches('^[a-z0-9][a-z0-9_\\-]{2,29}$');
+    }
+
+    function isValidNullableHandle(val) {
+      return val == null || isValidHandle(val);
+    }
+
+    function isValidSubjectId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 40 && id.matches('^[a-z0-9\\-]+$');
+    }
+
+    function isValidChapterId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-z0-9\\-]+$');
+    }
+
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidNullableIsoDate(val) {
+      return val == null || isValidIsoDate(val);
+    }
+
+    function isValidMark(val) {
+      return val is int && val >= 0 && val <= 100;
+    }
+
+    function isValidNullableMark(val) {
+      return val == null || isValidMark(val);
+    }
+
+    function isValidPaperStatus(val) {
+      return val is string && (val == 'unassessed' || val == 'assessed' || val == 'pending');
+    }
+
+    function isValidTrackId(val) {
+      return val is string && (val == 'medical' || val == 'dhaka-university');
+    }
+
+    function isValidRevisionStatus(val) {
+      return val is string && (val == 'upcoming' || val == 'completed' || val == 'missed');
+    }
+
+    function isValidStringList(listVal, maxLen) {
+      return listVal is list && listVal.size() <= maxLen && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 128));
+    }
+
+    function isValidMarkHistoryList(listVal) {
+      return listVal is list && listVal.size() <= 260 && (listVal.size() == 0 || (listVal[0] is int && listVal[0] >= 0 && listVal[0] <= 100));
+    }
+
+    function isValidRecentMarksList(listVal) {
+      return listVal is list && listVal.size() <= 20 && (listVal.size() == 0 || (listVal[0] is int && listVal[0] >= 0 && listVal[0] <= 500));
+    }
+
+    // Allows strictly HTTPS URLs (<= 500 chars) or safe compressed raster data URLs (jpeg/png/webp <= 70 KB).
+    function isValidNullableAvatarUrl(val) {
+      return val == null || (
+        val is string && (
+          (val.size() <= 500 && val.matches('^https://.*')) ||
+          (val.size() <= 70000 && val.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+        )
+      );
+    }
+
+    function isValidNullableNumberRange(val, maxVal) {
+      return val == null || (val is number && val >= 0 && val <= maxVal);
+    }
+
+    function isValidNullableIntRange(val, maxVal) {
+      return val == null || (val is int && val >= 0 && val <= maxVal);
+    }
+
+    function isValidPublicSubjectsList(listVal) {
+      return listVal is list && listVal.size() <= 13 && (
+        listVal.size() == 0 || (
+          listVal[0] is map
+          && listVal[0].keys().hasOnly(['subjectId', 'name', 'completed', 'total', 'percent', 'currentMark', 'targetMark'])
+          && listVal[0].subjectId is string
+          && listVal[0].name is string
+          && listVal[0].completed is int
+          && listVal[0].total is int
+          && listVal[0].percent is int
+        )
+      );
+    }
+
+    function isValidPublicCollegeExamsList(listVal) {
+      return listVal is list && listVal.size() <= 30 && (
+        listVal.size() == 0 || (
+          listVal[0] is map
+          && listVal[0].keys().hasOnly(['name', 'date', 'completed', 'total', 'percent'])
+          && listVal[0].name is string
+          && isValidIsoDate(listVal[0].date)
+          && listVal[0].completed is int
+          && listVal[0].total is int
+          && listVal[0].percent is int
+        )
+      );
+    }
+
+    // Firestore Timestamp.dayOfWeek(): 1 = Sunday, ..., 7 = Saturday (UTC)
+    function isSaturday() {
+      return request.time.dayOfWeek() == 7;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidHandleDoc(data, handle) {
+      return data.keys().hasAll(['handle', 'userId', 'updatedAt'])
+        && data.keys().hasOnly(['handle', 'userId', 'updatedAt'])
+        && data.handle is string && data.handle == handle && isValidHandle(data.handle)
+        && data.userId is string && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'handle', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && (!('handle' in data) || isValidNullableHandle(data.handle))
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('photoURL' in data) || isValidNullableAvatarUrl(data.photoURL))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMeta(data, userId) {
+      return data.keys().hasAll(['userId', 'initializedAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'lastCarriedForwardSatIso', 'initializedAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && (!('lastCarriedForwardSatIso' in data) || isValidNullableIsoDate(data.lastCarriedForwardSatIso))
+        && data.initializedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubjectProgress(data, userId, subjectId) {
+      return data.keys().hasAll(['userId', 'subjectId', 'completedChapterIds', 'completedTopicIds', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'subjectId', 'completedChapterIds', 'completedTopicIds', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && isValidSubjectId(data.subjectId) && data.subjectId == subjectId
+        && isValidStringList(data.completedChapterIds, 40)
+        && isValidStringList(data.completedTopicIds, 200)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomTopic(data, userId, topicId) {
+      return data.keys().hasAll(['userId', 'topicId', 'subjectId', 'chapterId', 'title', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'topicId', 'subjectId', 'chapterId', 'title', 'createdAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && isValidId(data.topicId) && data.topicId == topicId
+        && isValidSubjectId(data.subjectId)
+        && isValidChapterId(data.chapterId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPotentialMarkPaper(data, userId, subjectId) {
+      return data.keys().hasAll(['userId', 'subjectId', 'previousMark', 'currentMark', 'targetMark', 'status', 'history', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'subjectId', 'previousMark', 'currentMark', 'targetMark', 'status', 'history', 'lastAssessedWeekIso', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && isValidSubjectId(data.subjectId) && data.subjectId == subjectId
+        && isValidNullableMark(data.previousMark)
+        && isValidNullableMark(data.currentMark)
+        && isValidNullableMark(data.targetMark)
+        && isValidPaperStatus(data.status)
+        && isValidMarkHistoryList(data.history)
+        && (!('lastAssessedWeekIso' in data) || isValidNullableIsoDate(data.lastAssessedWeekIso))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPotentialMarkHistoryEntry(data, userId, entryId) {
+      return data.keys().hasAll(['userId', 'entryId', 'week', 'date', 'weekIso', 'subjectId', 'prev', 'mark', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'entryId', 'week', 'date', 'weekIso', 'subjectId', 'prev', 'mark', 'status', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && isValidId(data.entryId) && data.entryId == entryId
+        && data.week is string && data.week.size() >= 1 && data.week.size() <= 40
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 40
+        && isValidIsoDate(data.weekIso)
+        && isValidSubjectId(data.subjectId)
+        && isValidNullableMark(data.prev)
+        && isValidNullableMark(data.mark)
+        && isValidPaperStatus(data.status)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCollegeExam(data, userId, examId) {
+      return data.keys().hasAll(['userId', 'examId', 'name', 'date', 'syllabusChapterIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'examId', 'name', 'date', 'syllabusChapterIds', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && isValidId(data.examId) && data.examId == examId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isValidIsoDate(data.date)
+        && isValidStringList(data.syllabusChapterIds, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdmissionTrack(data, userId, trackId) {
+      return data.keys().hasAll(['userId', 'trackId', 'nextExamDate', 'maxMarks', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'trackId', 'nextExamDate', 'maxMarks', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && isValidTrackId(data.trackId) && data.trackId == trackId
+        && isValidNullableIsoDate(data.nextExamDate)
+        && data.maxMarks is int && data.maxMarks >= 1 && data.maxMarks <= 500
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdmissionExamRecord(data, userId, recordId) {
+      return data.keys().hasAll(['userId', 'recordId', 'trackId', 'date', 'marks', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'recordId', 'trackId', 'date', 'marks', 'createdAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && isValidId(data.recordId) && data.recordId == recordId
+        && isValidTrackId(data.trackId)
+        && isValidIsoDate(data.date)
+        && data.marks is int && data.marks >= 0 && data.marks <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRevisionItem(data, userId, revisionId) {
+      return data.keys().hasAll([
+          'userId', 'revisionId', 'subjectId', 'chapterId', 'subject',
+          'chapterNum', 'title', 'cycle', 'isoDate', 'shiftedDays',
+          'accent', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'revisionId', 'subjectId', 'chapterId', 'subject',
+          'chapterNum', 'title', 'cycle', 'isoDate', 'shiftedDays',
+          'accent', 'status', 'lastRevisedIso', 'completedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && isValidId(data.revisionId) && data.revisionId == revisionId
+        && isValidSubjectId(data.subjectId)
+        && isValidChapterId(data.chapterId)
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100
+        && data.chapterNum is string && data.chapterNum.size() >= 1 && data.chapterNum.size() <= 30
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.cycle is string && data.cycle.size() >= 1 && data.cycle.size() <= 40
+        && isValidIsoDate(data.isoDate)
+        && data.shiftedDays is int && data.shiftedDays >= 0 && data.shiftedDays <= 365
+        && data.accent is string && data.accent.size() >= 4 && data.accent.size() <= 20
+        && isValidRevisionStatus(data.status)
+        && (!('lastRevisedIso' in data) || isValidNullableIsoDate(data.lastRevisedIso))
+        && (!('completedAtIso' in data) || isValidNullableIsoDate(data.completedAtIso))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicProfile(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'displayName', 'searchName', 'photoURL',
+          'hscCompletedChapters', 'hscTotalChapters', 'hscPercent',
+          'collegeSyllabusName', 'collegeSyllabusCompleted', 'collegeSyllabusTotal', 'collegeSyllabusPercent',
+          'potentialTotal', 'potentialMaxTotal', 'potentialAssessedCount', 'potentialGrade', 'potentialGpa',
+          'subjects', 'collegeExams',
+          'medicalNextDate', 'medicalMaxMarks', 'medicalLatestMarks', 'medicalAverageMarks', 'medicalExamCount', 'medicalRecentMarks',
+          'duNextDate', 'duMaxMarks', 'duLatestMarks', 'duAverageMarks', 'duExamCount', 'duRecentMarks',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'handle', 'displayName', 'searchName', 'photoURL',
+          'hscCompletedChapters', 'hscTotalChapters', 'hscPercent',
+          'collegeSyllabusName', 'collegeSyllabusCompleted', 'collegeSyllabusTotal', 'collegeSyllabusPercent',
+          'potentialTotal', 'potentialMaxTotal', 'potentialAssessedCount', 'potentialGrade', 'potentialGpa',
+          'subjects', 'collegeExams',
+          'medicalNextDate', 'medicalMaxMarks', 'medicalLatestMarks', 'medicalAverageMarks', 'medicalExamCount', 'medicalRecentMarks',
+          'duNextDate', 'duMaxMarks', 'duLatestMarks', 'duAverageMarks', 'duExamCount', 'duRecentMarks',
+          'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && (!('handle' in data) || isValidNullableHandle(data.handle))
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.searchName is string && data.searchName.size() >= 1 && data.searchName.size() <= 120
+        && isValidNullableAvatarUrl(data.photoURL)
+        && data.hscCompletedChapters is int && data.hscCompletedChapters >= 0 && data.hscCompletedChapters <= 500
+        && data.hscTotalChapters is int && data.hscTotalChapters >= 1 && data.hscTotalChapters <= 500
+        && data.hscPercent is int && data.hscPercent >= 0 && data.hscPercent <= 100
+        && (data.collegeSyllabusName == null || (data.collegeSyllabusName is string && data.collegeSyllabusName.size() <= 120))
+        && data.collegeSyllabusCompleted is int && data.collegeSyllabusCompleted >= 0 && data.collegeSyllabusCompleted <= 500
+        && data.collegeSyllabusTotal is int && data.collegeSyllabusTotal >= 0 && data.collegeSyllabusTotal <= 500
+        && data.collegeSyllabusPercent is int && data.collegeSyllabusPercent >= 0 && data.collegeSyllabusPercent <= 100
+        && isValidNullableIntRange(data.potentialTotal, 1300)
+        && data.potentialMaxTotal is int && data.potentialMaxTotal >= 1 && data.potentialMaxTotal <= 1300
+        && data.potentialAssessedCount is int && data.potentialAssessedCount >= 0 && data.potentialAssessedCount <= 13
+        && data.potentialGrade is string && data.potentialGrade.size() >= 1 && data.potentialGrade.size() <= 10
+        && data.potentialGpa is string && data.potentialGpa.size() >= 1 && data.potentialGpa.size() <= 10
+        && isValidPublicSubjectsList(data.subjects)
+        && isValidPublicCollegeExamsList(data.collegeExams)
+        && isValidNullableIsoDate(data.medicalNextDate)
+        && data.medicalMaxMarks is int && data.medicalMaxMarks >= 1 && data.medicalMaxMarks <= 500
+        && isValidNullableIntRange(data.medicalLatestMarks, 500)
+        && isValidNullableNumberRange(data.medicalAverageMarks, 500)
+        && data.medicalExamCount is int && data.medicalExamCount >= 0 && data.medicalExamCount <= 500
+        && isValidRecentMarksList(data.medicalRecentMarks)
+        && isValidNullableIsoDate(data.duNextDate)
+        && data.duMaxMarks is int && data.duMaxMarks >= 1 && data.duMaxMarks <= 500
+        && isValidNullableIntRange(data.duLatestMarks, 500)
+        && isValidNullableNumberRange(data.duAverageMarks, 500)
+        && data.duExamCount is int && data.duExamCount >= 0 && data.duExamCount <= 500
+        && isValidRecentMarksList(data.duRecentMarks)
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 0a. Unique lowercase user ID reservations (atomic claim/release by owner only)
+    match /handles/{handle} {
+      allow get: if isValidHandle(handle);
+      allow list: if false;
+      allow create: if isOwner(incoming().userId)
+        && isValidHandle(handle)
+        && isValidHandleDoc(incoming(), handle)
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if isOwner(existing().userId) && isValidHandle(handle);
+    }
+
+    // 0b. Public Academic Snapshots (Zero PII; readable by visitors & students; writable strictly by owner)
+    match /publicProfiles/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if request.query.limit != null && request.query.limit <= 50;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time;
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // 1. User Profile (PII strictly owner-only; no list allowed)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['handle', 'displayName', 'email', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+
+      // 2. Workspace metadata (settingId: 'workspace')
+      match /settings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(settingId)
+          && settingId == 'workspace'
+          && isValidWorkspaceMeta(incoming(), userId)
+          && incoming().initializedAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(settingId)
+          && isValidWorkspaceMeta(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().initializedAt == existing().initializedAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['lastCarriedForwardSatIso', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // 3. Subject Progress (per-subject completion IDs)
+      match /subjectProgress/{subjectId} {
+        allow get: if isValidId(userId) && isValidSubjectId(subjectId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidSubjectId(subjectId)
+          && isValidSubjectProgress(incoming(), userId, subjectId)
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidSubjectId(subjectId)
+          && isValidSubjectProgress(incoming(), userId, subjectId)
+          && incoming().userId == existing().userId
+          && incoming().subjectId == existing().subjectId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['completedChapterIds', 'completedTopicIds', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidSubjectId(subjectId);
+      }
+
+      // 4. Custom Topics (strictly per user)
+      match /customTopics/{topicId} {
+        allow get: if isValidId(userId) && isValidId(topicId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isValidCustomTopic(incoming(), userId, topicId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(topicId);
+      }
+
+      // 5. Potential Marks (Strict Saturday Rule enforced!)
+      match /potentialMarks/{subjectId} {
+        allow get: if isValidId(userId) && isValidSubjectId(subjectId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidSubjectId(subjectId)
+          && isValidPotentialMarkPaper(incoming(), userId, subjectId)
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().previousMark == null && incoming().currentMark == null && incoming().status == 'unassessed' && incoming().history.size() == 0)
+            || isSaturday()
+          );
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidSubjectId(subjectId)
+          && isValidPotentialMarkPaper(incoming(), userId, subjectId)
+          && incoming().userId == existing().userId
+          && incoming().subjectId == existing().subjectId
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['targetMark', 'updatedAt'])
+            || (
+              isSaturday()
+              && incoming().diff(existing()).affectedKeys().hasOnly(['previousMark', 'currentMark', 'targetMark', 'status', 'history', 'lastAssessedWeekIso', 'updatedAt'])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // 6. Potential Mark History Log (Saturday-only writes)
+      match /potentialMarkHistory/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isValidPotentialMarkHistoryEntry(incoming(), userId, entryId)
+          && isSaturday()
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isValidPotentialMarkHistoryEntry(incoming(), userId, entryId)
+          && isSaturday()
+          && incoming().userId == existing().userId
+          && incoming().entryId == existing().entryId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['prev', 'mark', 'status', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // 7. Personal College Exam Schedule
+      match /collegeExams/{examId} {
+        allow get: if isValidId(userId) && isValidId(examId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(examId)
+          && isValidCollegeExam(incoming(), userId, examId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(examId)
+          && isValidCollegeExam(incoming(), userId, examId)
+          && incoming().userId == existing().userId
+          && incoming().examId == existing().examId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'date', 'syllabusChapterIds', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(examId);
+      }
+
+      // 8. Personal Admission Track Settings (Medical / Dhaka University)
+      match /admissionTracks/{trackId} {
+        allow get: if isValidId(userId) && isValidTrackId(trackId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidTrackId(trackId)
+          && isValidAdmissionTrack(incoming(), userId, trackId)
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidTrackId(trackId)
+          && isValidAdmissionTrack(incoming(), userId, trackId)
+          && incoming().userId == existing().userId
+          && incoming().trackId == existing().trackId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['nextExamDate', 'maxMarks', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // 9. Personal Admission Mock Exam Records
+      match /admissionRecords/{recordId} {
+        allow get: if isValidId(userId) && isValidId(recordId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidAdmissionExamRecord(incoming(), userId, recordId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(recordId);
+      }
+
+      // 10. Personal Spaced-Repetition Revisions
+      match /revisions/{revisionId} {
+        allow get: if isValidId(userId) && isValidId(revisionId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(revisionId)
+          && isValidRevisionItem(incoming(), userId, revisionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(revisionId)
+          && isValidRevisionItem(incoming(), userId, revisionId)
+          && incoming().userId == existing().userId
+          && incoming().revisionId == existing().revisionId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastRevisedIso', 'completedAtIso', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(revisionId);
+      }
+    }
+  }
+}

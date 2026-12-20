@@ -1,0 +1,235 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --color-m3-bg: #F2F5FA;
+  --color-m3-surface: #FFFFFF;
+  --color-m3-surfaceHover: #F9FBFE;
+  --color-m3-outline: #DDE4EE;
+  --color-m3-primary: #1A56DB;
+  --color-m3-primarySoft: #EAF0FF;
+  --color-m3-secondary: #0F766E;
+  --color-m3-secondarySoft: #E6F6F4;
+  --color-m3-onSurface: #0F172A;
+  --color-m3-onSurfaceVariant: #5A677A;
+  --radius-command: 20px;
+  --shadow-surface: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -8px rgba(15, 23, 42, 0.07);
+  --shadow-command: 0 18px 40px -14px rgba(8, 14, 28, 0.42);
+}
+
+/* Material Symbols Rounded defaults */
+.material-symbols-rounded {
+  font-family: "Material Symbols Rounded";
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
+  user-select: none;
+}
+
+/* Cinematic dark command center atmosphere for the Upcoming Exams banner */
+.command-banner-bg {
+  background-color: #09101f;
+  background-image:
+    radial-gradient(ellipse 46% 90% at 18% 50%, rgba(245, 158, 11, 0.16) 0%, transparent 72%),
+    radial-gradient(ellipse 50% 85% at 88% 15%, rgba(56, 189, 248, 0.14) 0%, transparent 68%),
+    radial-gradient(ellipse 45% 75% at 55% 110%, rgba(37, 99, 235, 0.16) 0%, transparent 70%),
+    linear-gradient(rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 34px 34px, 34px 34px;
+}
+
+.nearest-exam-glow {
+  text-shadow: 0 0 28px rgba(251, 191, 36, 0.28);
+}
+
+.banner-divider-v {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.14) 22%,
+    rgba(255, 255, 255, 0.14) 78%,
+    transparent 100%
+  );
+}
+
+.m3-wave-clip {
+  transition: width 950ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.nav-pill-btn {
+  transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+}
+
+.subject-cover-card {
+  transition:
+    transform 260ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 260ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 260ms ease;
+}
+
+.subject-cover-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 28px -12px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.05);
+}
+
+.subject-cover-art {
+  transition: transform 420ms cubic-bezier(0.2, 0, 0, 1), opacity 320ms ease;
+}
+
+.subject-cover-card:hover .subject-cover-art {
+  transform: scale(1.045) translate(2px, -2px);
+}
+
+.pm-hero-bg {
+  background-color: #081020;
+  background-image:
+    radial-gradient(ellipse 52% 95% at 14% 48%, rgba(37, 99, 235, 0.24) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 85% at 86% 24%, rgba(16, 185, 129, 0.16) 0%, transparent 70%),
+    radial-gradient(ellipse 40% 70% at 62% 112%, rgba(56, 189, 248, 0.14) 0%, transparent 70%),
+    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+.pm-tab-btn {
+  transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+}
+
+.pm-mark-input::-webkit-outer-spin-button,
+.pm-mark-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.pm-mark-input {
+  -moz-appearance: textfield;
+}
+
+.pm-strip {
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.pm-strip:hover {
+  box-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.08);
+}
+
+.pm-inline-mark {
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.pm-inline-mark:hover:not(:disabled) {
+  background-color: #F1F5F9;
+  border-color: #CBD5E1;
+}
+
+.pm-inline-mark:focus {
+  background-color: #FFFFFF;
+  border-color: #1A56DB;
+  box-shadow: 0 0 0 3px rgba(26, 86, 219, 0.14);
+}
+
+.adm-card {
+  transition:
+    transform 280ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 280ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 240ms ease;
+}
+
+.adm-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 38px -16px rgba(15, 23, 42, 0.14), 0 6px 14px -6px rgba(15, 23, 42, 0.06);
+}
+
+.adm-card-art {
+  transition: transform 480ms cubic-bezier(0.2, 0, 0, 1), opacity 300ms ease;
+}
+
+.adm-card:hover .adm-card-art {
+  transform: scale(1.04) translate(3px, -3px);
+}
+
+.adm-card-arrow {
+  transition: transform 220ms cubic-bezier(0.2, 0, 0, 1), background-color 220ms ease;
+}
+
+.adm-card:hover .adm-card-arrow {
+  transform: translateX(3px);
+}
+
+.adm-hero-medical {
+  background-color: #061c19;
+  background-image:
+    radial-gradient(ellipse 52% 95% at 14% 50%, rgba(16, 185, 129, 0.24) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 85% at 88% 22%, rgba(20, 184, 166, 0.18) 0%, transparent 70%),
+    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 34px 34px, 34px 34px;
+}
+
+.adm-hero-du {
+  background-color: #09122b;
+  background-image:
+    radial-gradient(ellipse 52% 95% at 14% 50%, rgba(59, 130, 246, 0.25) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 85% at 88% 22%, rgba(99, 102, 241, 0.20) 0%, transparent 70%),
+    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 34px 34px, 34px 34px;
+}
+
+.adm-hero-college {
+  background-color: #17120a;
+  background-image:
+    radial-gradient(ellipse 52% 95% at 14% 50%, rgba(245, 158, 11, 0.24) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 85% at 88% 22%, rgba(217, 119, 6, 0.16) 0%, transparent 70%),
+    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 34px 34px, 34px 34px;
+}
+
+.rev-timeline-row {
+  transition: background-color 200ms ease, border-color 200ms ease, transform 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.rev-timeline-row:hover {
+  background-color: #F8FAFD;
+}
+
+.rev-timeline-row:hover .rev-timeline-node {
+  transform: scale(1.22);
+}
+
+.rev-timeline-node {
+  transition: transform 220ms cubic-bezier(0.2, 0, 0, 1), box-shadow 220ms ease;
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-m3-enter {
+  animation: fadeSlideUp 480ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+/* Hide scrollbars cleanly on mobile segmented nav strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

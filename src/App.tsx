@@ -1,0 +1,153 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { useEffect, useState } from 'react';
+import { AuthGate } from './components/AuthGate';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { Header } from './components/Header';
+import { StudentSearchModal } from './components/StudentSearchModal';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ExamsPage } from './pages/ExamsPage';
+import { HomePage } from './pages/HomePage';
+import { PotentialMarkPage } from './pages/PotentialMarkPage';
+import { RevisionPage } from './pages/RevisionPage';
+import { SubjectsPage } from './pages/SubjectsPage';
+import type { PageId } from './types/studyWorld';
+import { extractProfileIdFromSearch } from './utils/publicProfile';
+
+function StudyWorldShell() {
+  const { user, authReady, workspaceLoading, workspace, setWorkspace, signInWithGoogle } = useAuth();
+  const [activePage, setActivePage] = useState<PageId>('home');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [linkedProfileId, setLinkedProfileId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const profileId = extractProfileIdFromSearch(window.location.search);
+    if (profileId) {
+      setLinkedProfileId(profileId);
+      setSearchOpen(true);
+    }
+  }, []);
+
+  const handleOpenSearch = () => {
+    setLinkedProfileId(null);
+    setSearchOpen(true);
+  };
+
+  const handleOpenMyProfile = () => {
+    if (!workspace) return;
+    setLinkedProfileId(workspace.userId);
+    setSearchOpen(true);
+  };
+
+  const handleCloseSearch = () => {
+    setSearchOpen(false);
+    setLinkedProfileId(null);
+    if (window.location.search.includes('profile=')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('profile');
+      window.history.replaceState({}, '', url.toString());
+    }
+  };
+
+  const handleNavigate = (page: PageId) => {
+    setActivePage(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-m3-bg flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3 text-m3-onSurfaceVariant">
+          <div className="w-10 h-10 rounded-xl bg-m3-onSurface text-white flex items-center justify-center animate-pulse">
+            <span className="material-symbols-rounded text-[22px]" aria-hidden="true">
+              auto_stories
+            </span>
+          </div>
+          <p className="text-xs font-bold uppercase tracking-[0.2em]">Loading Study World</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <>
+        <AuthGate onOpenSearch={handleOpenSearch} />
+        <StudentSearchModal
+          isOpen={searchOpen}
+          initialProfileId={linkedProfileId}
+          currentUserId={null}
+          isSignedIn={false}
+          onClose={handleCloseSearch}
+          onRequestSignIn={() => {
+            void signInWithGoogle();
+          }}
+        />
+      </>
+    );
+  }
+
+  if (workspaceLoading || !workspace) {
+    return (
+      <div className="min-h-screen bg-m3-bg flex items-center justify-center p-6">
+        <div className="bg-m3-surface rounded-command border border-m3-outline shadow-surface px-8 py-6 flex flex-col items-center gap-3 text-center">
+          <span className="material-symbols-rounded text-[28px] text-m3-primary animate-spin" aria-hidden="true">
+            progress_activity
+          </span>
+          <p className="text-sm font-bold text-m3-onSurface">
+            Preparing your Study World workspace...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex-1 flex flex-col">
+      <Header
+        activePage={activePage}
+        onNavigate={handleNavigate}
+        onOpenSearch={handleOpenSearch}
+        onOpenMyProfile={handleOpenMyProfile}
+      />
+
+      {activePage === 'home' && <HomePage workspace={workspace} />}
+      {activePage === 'subjects' && (
+        <SubjectsPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
+      )}
+      {activePage === 'potential-mark' && (
+        <PotentialMarkPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
+      )}
+      {activePage === 'exams' && (
+        <ExamsPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
+      )}
+      {activePage === 'revision' && (
+        <RevisionPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
+      )}
+
+      <StudentSearchModal
+        isOpen={searchOpen}
+        initialProfileId={linkedProfileId}
+        currentUserId={workspace.userId}
+        workspace={workspace}
+        googlePhotoURL={user.photoURL}
+        isSignedIn={true}
+        onClose={handleCloseSearch}
+        onUpdateWorkspace={setWorkspace}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AuthProvider>
+        <StudyWorldShell />
+      </AuthProvider>
+    </ErrorBoundary>
+  );
+}

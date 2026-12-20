@@ -1,0 +1,881 @@
+import type { User } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  type Timestamp,
+} from 'firebase/firestore';
+import {
+  UNIVERSAL_ACADEMIC_DATA,
+  createNewStudentEmptyData,
+} from '../data/universalData';
+import type {
+  AdmissionExamScore,
+  AdmissionTrackId,
+  CollegeExamRecord,
+  CustomTopicRecord,
+  PaperStatus,
+  PotentialMarkHistoryEntry,
+  PotentialMarkPaperRecord,
+  PublicStudentProfile,
+  RevisionItemRecord,
+  RevisionStatus,
+  StudentWorkspaceData,
+} from '../types/studyWorld';
+import {
+  SAFE_ID_PATTERN,
+  carryForwardUnchangedWeeklyMarks,
+  formatFullAdmissionDate,
+  getSaturdayCycleInfo,
+  getTodayISO,
+  sanitizeText,
+} from '../utils/calculations';
+import {
+  buildPublicProfileSnapshot,
+  isValidHandle,
+  normalizeHandle,
+  safeExternalPhotoUrl,
+} from '../utils/publicProfile';
+import { OperationType, db, handleFirestoreError } from './firebase';
+
+function safeUserDisplayName(user: User): string {
+  const raw = user.displayName?.trim() || user.email?.split('@')[0] || 'Student';
+  return sanitizeText(raw, 120);
+}
+
+/**
+ * Ensures the newly signed-in Google user has an isolated empty workspace in Firestore.
+ * Runs strictly once (when `users/{uid}/settings/workspace` does not exist).
+ */
+export async function ensureAndLoadUserWorkspace(user: User): Promise<StudentWorkspaceData> {
+  const uid = user.uid;
+  const basePath = `users/${uid}`;
+  const profileRef = doc(db, 'users', uid);
+  const metaRef = doc(db, 'users', uid, 'settings', 'workspace');
+
+  const displayName = safeUserDisplayName(user);
+  const email = sanitizeText(user.email || '', 254);
+  const photoURL = user.photoURL ? user.photoURL.slice(0, 500) : null;
+
+  let metaSnap;
+  try {
+    metaSnap = await getDoc(metaRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `${basePath}/settings/workspace`);
+  }
+
+  if (!metaSnap.exists()) {
+    const empty = createNewStudentEmptyData({
+      userId: uid,
+      displayName,
+      email,
+      photoURL,
+    });
+
+    try {
+      const batch = writeBatch(db);
+      batch.set(profileRef, {
+        userId: uid,
+        handle: null,
+        displayName,
+        email,
+        photoURL: safeExternalPhotoUrl(photoURL),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(metaRef, {
+        userId: uid,
+        lastCarriedForwardSatIso: null,
+        initializedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      for (const sub of UNIVERSAL_ACADEMIC_DATA.subjects) {
+        batch.set(doc(db, 'users', uid, 'subjectProgress', sub.subjectId), {
+          userId: uid,
+          subjectId: sub.subjectId,
+          completedChapterIds: [],
+          completedTopicIds: [],
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'users', uid, 'potentialMarks', sub.subjectId), {
+          userId: uid,
+          subjectId: sub.subjectId,
+          previousMark: null,
+          currentMark: null,
+          targetMark: null,
+          status: 'unassessed',
+          history: [],
+          lastAssessedWeekIso: null,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      (['medical', 'dhaka-university'] as AdmissionTrackId[]).forEach((trackId) => {
+        batch.set(doc(db, 'users', uid, 'admissionTracks', trackId), {
+          userId: uid,
+          trackId,
+          nextExamDate: null,
+          maxMarks: 100,
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      await batch.commit();
+      return empty;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `${basePath} (init)`);
+    }
+  }
+
+  // Existing user: refresh profile display info only if needed, then load all subcollections
+  const metaData = metaSnap.data() as { lastCarriedForwardSatIso?: string | null };
+  const workspace = createNewStudentEmptyData({
+    userId: uid,
+    displayName,
+    email,
+    photoURL,
+  });
+  workspace.lastCarriedForwardSatIso = metaData.lastCarriedForwardSatIso ?? null;
+
+  try {
+    const [
+      profileSnap,
+      progSnap,
+      customTopicsSnap,
+      pmPapersSnap,
+      pmHistorySnap,
+      collegeSnap,
+      admTracksSnap,
+      admRecordsSnap,
+      revisionsSnap,
+    ] = await Promise.all([
+      getDoc(profileRef),
+      getDocs(query(collection(db, 'users', uid, 'subjectProgress'), where('userId', '==', uid), limit(25))),
+      getDocs(query(collection(db, 'users', uid, 'customTopics'), where('userId', '==', uid), limit(500))),
+      getDocs(query(collection(db, 'users', uid, 'potentialMarks'), where('userId', '==', uid), limit(25))),
+      getDocs(query(collection(db, 'users', uid, 'potentialMarkHistory'), where('userId', '==', uid), limit(300))),
+      getDocs(query(collection(db, 'users', uid, 'collegeExams'), where('userId', '==', uid), limit(50))),
+      getDocs(query(collection(db, 'users', uid, 'admissionTracks'), where('userId', '==', uid), limit(10))),
+      getDocs(query(collection(db, 'users', uid, 'admissionRecords'), where('userId', '==', uid), limit(200))),
+      getDocs(query(collection(db, 'users', uid, 'revisions'), where('userId', '==', uid), limit(400))),
+    ]);
+
+    if (profileSnap.exists()) {
+      const pData = profileSnap.data() as {
+        displayName?: string;
+        handle?: string | null;
+        photoURL?: string | null;
+      };
+      if (typeof pData.displayName === 'string' && pData.displayName.trim()) {
+        workspace.displayName = sanitizeText(pData.displayName, 120);
+      }
+      if (typeof pData.handle === 'string' && isValidHandle(pData.handle)) {
+        workspace.handle = pData.handle;
+      } else {
+        workspace.handle = null;
+      }
+      if ('photoURL' in pData) {
+        workspace.photoURL = safeExternalPhotoUrl(pData.photoURL ?? null);
+      }
+    }
+
+    progSnap.forEach((d) => {
+      const data = d.data() as {
+        subjectId: string;
+        completedChapterIds?: string[];
+        completedTopicIds?: string[];
+      };
+      workspace.subjectProgress[data.subjectId] = {
+        subjectId: data.subjectId,
+        completedChapterIds: Array.isArray(data.completedChapterIds) ? data.completedChapterIds : [],
+        completedTopicIds: Array.isArray(data.completedTopicIds) ? data.completedTopicIds : [],
+      };
+    });
+
+    customTopicsSnap.forEach((d) => {
+      const t = d.data() as CustomTopicRecord;
+      if (!workspace.customTopicsByChapter[t.chapterId]) {
+        workspace.customTopicsByChapter[t.chapterId] = [];
+      }
+      workspace.customTopicsByChapter[t.chapterId].push({
+        topicId: t.topicId,
+        subjectId: t.subjectId,
+        chapterId: t.chapterId,
+        title: t.title,
+      });
+    });
+
+    const paperMap = new Map<string, PotentialMarkPaperRecord>();
+    pmPapersSnap.forEach((d) => {
+      const p = d.data() as Partial<PotentialMarkPaperRecord> & { subjectId: string };
+      paperMap.set(p.subjectId, {
+        subjectId: p.subjectId,
+        previousMark: typeof p.previousMark === 'number' ? p.previousMark : null,
+        currentMark: typeof p.currentMark === 'number' ? p.currentMark : null,
+        targetMark: typeof p.targetMark === 'number' ? p.targetMark : null,
+        status: (p.status as PaperStatus) || 'unassessed',
+        history: Array.isArray(p.history) ? p.history.filter((n): n is number => typeof n === 'number') : [],
+        lastAssessedWeekIso: typeof p.lastAssessedWeekIso === 'string' ? p.lastAssessedWeekIso : null,
+      });
+    });
+    workspace.potentialMarks.papers = UNIVERSAL_ACADEMIC_DATA.subjects.map(
+      (sub) =>
+        paperMap.get(sub.subjectId) || {
+          subjectId: sub.subjectId,
+          previousMark: null,
+          currentMark: null,
+          targetMark: null,
+          status: 'unassessed',
+          history: [],
+          lastAssessedWeekIso: null,
+        }
+    );
+
+    const historyItems: PotentialMarkHistoryEntry[] = [];
+    pmHistorySnap.forEach((d) => {
+      const h = d.data() as PotentialMarkHistoryEntry;
+      historyItems.push({
+        entryId: h.entryId,
+        week: h.week,
+        date: h.date,
+        weekIso: h.weekIso,
+        subjectId: h.subjectId,
+        prev: typeof h.prev === 'number' ? h.prev : null,
+        mark: typeof h.mark === 'number' ? h.mark : null,
+        status: h.status,
+      });
+    });
+    historyItems.sort((a, b) => b.weekIso.localeCompare(a.weekIso));
+    workspace.potentialMarks.historyLog = historyItems;
+
+    const collegeExams: CollegeExamRecord[] = [];
+    collegeSnap.forEach((d) => {
+      const ex = d.data() as CollegeExamRecord;
+      collegeExams.push({
+        examId: ex.examId,
+        name: ex.name,
+        date: ex.date,
+        syllabusChapterIds: Array.isArray(ex.syllabusChapterIds) ? ex.syllabusChapterIds : [],
+      });
+    });
+    workspace.exams.collegeSchedule = collegeExams.sort((a, b) => a.date.localeCompare(b.date));
+
+    admTracksSnap.forEach((d) => {
+      const tr = d.data() as { trackId: AdmissionTrackId; nextExamDate: string | null; maxMarks: number };
+      if (tr.trackId === 'medical' || tr.trackId === 'dhaka-university') {
+        workspace.exams[tr.trackId].nextExamDate = tr.nextExamDate || null;
+        workspace.exams[tr.trackId].maxMarks = typeof tr.maxMarks === 'number' ? tr.maxMarks : 100;
+      }
+    });
+
+    admRecordsSnap.forEach((d) => {
+      const rec = d.data() as AdmissionExamScore;
+      if (rec.trackId === 'medical' || rec.trackId === 'dhaka-university') {
+        workspace.exams[rec.trackId].records.push({
+          recordId: rec.recordId,
+          trackId: rec.trackId,
+          date: rec.date,
+          marks: rec.marks,
+        });
+      }
+    });
+
+    const revItems: RevisionItemRecord[] = [];
+    revisionsSnap.forEach((d) => {
+      const r = d.data() as RevisionItemRecord;
+      revItems.push({
+        revisionId: r.revisionId,
+        subjectId: r.subjectId,
+        chapterId: r.chapterId,
+        subject: r.subject,
+        chapterNum: r.chapterNum,
+        title: r.title,
+        cycle: r.cycle,
+        isoDate: r.isoDate,
+        shiftedDays: typeof r.shiftedDays === 'number' ? r.shiftedDays : 0,
+        accent: r.accent,
+        status: r.status,
+        lastRevisedIso: r.lastRevisedIso ?? null,
+        completedAtIso: r.completedAtIso ?? null,
+      });
+    });
+    workspace.revisions = revItems;
+
+    // Auto carry-forward unchanged weekly marks on Saturday when a new Saturday cycle starts
+    const satInfo = getSaturdayCycleInfo();
+    if (satInfo.isSaturday && workspace.lastCarriedForwardSatIso !== satInfo.mostRecentSatIso) {
+      const updatedPapers = carryForwardUnchangedWeeklyMarks(
+        workspace.potentialMarks.papers,
+        satInfo.mostRecentSatIso
+      );
+      const changedPapers = updatedPapers.filter((p, idx) => p !== workspace.potentialMarks.papers[idx]);
+
+      if (changedPapers.length > 0) {
+        const cfBatch = writeBatch(db);
+        const weekLabel = formatWeekLabel(satInfo.mostRecentSatIso);
+        const dateLabel = formatFullAdmissionDate(satInfo.mostRecentSatIso);
+
+        const newHistoryEntries: PotentialMarkHistoryEntry[] = [];
+
+        for (const p of changedPapers) {
+          cfBatch.update(doc(db, 'users', uid, 'potentialMarks', p.subjectId), {
+            previousMark: p.previousMark,
+            currentMark: p.currentMark,
+            targetMark: p.targetMark,
+            status: p.status,
+            history: p.history.slice(-260),
+            lastAssessedWeekIso: p.lastAssessedWeekIso,
+            updatedAt: serverTimestamp(),
+          });
+          const entryId = `wk-${satInfo.mostRecentSatIso}-${p.subjectId}`;
+          const historyEntry: PotentialMarkHistoryEntry = {
+            entryId,
+            week: weekLabel,
+            date: dateLabel,
+            weekIso: satInfo.mostRecentSatIso,
+            subjectId: p.subjectId,
+            prev: p.previousMark,
+            mark: p.currentMark,
+            status: p.status,
+          };
+          newHistoryEntries.push(historyEntry);
+          cfBatch.set(doc(db, 'users', uid, 'potentialMarkHistory', entryId), {
+            userId: uid,
+            ...historyEntry,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        cfBatch.update(metaRef, {
+          lastCarriedForwardSatIso: satInfo.mostRecentSatIso,
+          updatedAt: serverTimestamp(),
+        });
+        await cfBatch.commit();
+
+        const seenIds = new Set(newHistoryEntries.map((e) => e.entryId));
+        workspace.potentialMarks.historyLog = [
+          ...newHistoryEntries,
+          ...workspace.potentialMarks.historyLog.filter((e) => !seenIds.has(e.entryId)),
+        ].sort((a, b) => b.weekIso.localeCompare(a.weekIso));
+        workspace.potentialMarks.papers = updatedPapers;
+        workspace.lastCarriedForwardSatIso = satInfo.mostRecentSatIso;
+      }
+    }
+
+    return workspace;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, basePath);
+  }
+}
+
+export function formatWeekLabel(isoDate: string): string {
+  const [, m, d] = isoDate.split('-');
+  return `Sat ${m}/${d}`;
+}
+
+export async function persistSubjectProgress(
+  userId: string,
+  subjectId: string,
+  completedChapterIds: string[],
+  completedTopicIds: string[]
+): Promise<void> {
+  const path = `users/${userId}/subjectProgress/${subjectId}`;
+  try {
+    await setDoc(doc(db, 'users', userId, 'subjectProgress', subjectId), {
+      userId,
+      subjectId,
+      completedChapterIds: completedChapterIds.slice(0, 40),
+      completedTopicIds: completedTopicIds.slice(0, 200),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function persistAddCustomTopic(
+  userId: string,
+  topic: CustomTopicRecord
+): Promise<void> {
+  const path = `users/${userId}/customTopics/${topic.topicId}`;
+  try {
+    await setDoc(doc(db, 'users', userId, 'customTopics', topic.topicId), {
+      userId,
+      topicId: topic.topicId,
+      subjectId: topic.subjectId,
+      chapterId: topic.chapterId,
+      title: sanitizeText(topic.title, 200),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function persistDeleteCustomTopic(
+  userId: string,
+  topicId: string
+): Promise<void> {
+  const path = `users/${userId}/customTopics/${topicId}`;
+  try {
+    await deleteDoc(doc(db, 'users', userId, 'customTopics', topicId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function persistPotentialMarkTarget(
+  userId: string,
+  subjectId: string,
+  targetMark: number | null
+): Promise<void> {
+  const path = `users/${userId}/potentialMarks/${subjectId}`;
+  try {
+    await updateDoc(doc(db, 'users', userId, 'potentialMarks', subjectId), {
+      targetMark,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function persistPotentialMarkScore(
+  userId: string,
+  paper: PotentialMarkPaperRecord,
+  historyEntry: PotentialMarkHistoryEntry
+): Promise<void> {
+  const path = `users/${userId}/potentialMarks/${paper.subjectId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', userId, 'potentialMarks', paper.subjectId), {
+      previousMark: paper.previousMark,
+      currentMark: paper.currentMark,
+      targetMark: paper.targetMark,
+      status: paper.status,
+      history: paper.history.slice(-260),
+      lastAssessedWeekIso: paper.lastAssessedWeekIso,
+      updatedAt: serverTimestamp(),
+    });
+    const histRef = doc(db, 'users', userId, 'potentialMarkHistory', historyEntry.entryId);
+    const existingHist = await getDoc(histRef);
+    if (existingHist.exists()) {
+      batch.update(histRef, {
+        prev: historyEntry.prev,
+        mark: historyEntry.mark,
+        status: historyEntry.status,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(histRef, {
+        userId,
+        entryId: historyEntry.entryId,
+        week: sanitizeText(historyEntry.week, 40),
+        date: sanitizeText(historyEntry.date, 40),
+        weekIso: historyEntry.weekIso,
+        subjectId: historyEntry.subjectId,
+        prev: historyEntry.prev,
+        mark: historyEntry.mark,
+        status: historyEntry.status,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function persistCollegeExam(
+  userId: string,
+  exam: CollegeExamRecord,
+  isNew: boolean
+): Promise<void> {
+  const path = `users/${userId}/collegeExams/${exam.examId}`;
+  try {
+    const ref = doc(db, 'users', userId, 'collegeExams', exam.examId);
+    if (isNew) {
+      await setDoc(ref, {
+        userId,
+        examId: exam.examId,
+        name: sanitizeText(exam.name, 120),
+        date: exam.date,
+        syllabusChapterIds: exam.syllabusChapterIds.slice(0, 200),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        name: sanitizeText(exam.name, 120),
+        date: exam.date,
+        syllabusChapterIds: exam.syllabusChapterIds.slice(0, 200),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+  }
+}
+
+export async function persistDeleteCollegeExam(
+  userId: string,
+  examId: string
+): Promise<void> {
+  const path = `users/${userId}/collegeExams/${examId}`;
+  try {
+    await deleteDoc(doc(db, 'users', userId, 'collegeExams', examId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function persistAdmissionNextDate(
+  userId: string,
+  trackId: AdmissionTrackId,
+  nextExamDate: string | null,
+  maxMarks: number
+): Promise<void> {
+  const path = `users/${userId}/admissionTracks/${trackId}`;
+  try {
+    await updateDoc(doc(db, 'users', userId, 'admissionTracks', trackId), {
+      nextExamDate,
+      maxMarks,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function persistAddAdmissionRecord(
+  userId: string,
+  record: AdmissionExamScore
+): Promise<void> {
+  const path = `users/${userId}/admissionRecords/${record.recordId}`;
+  try {
+    await setDoc(doc(db, 'users', userId, 'admissionRecords', record.recordId), {
+      userId,
+      recordId: record.recordId,
+      trackId: record.trackId,
+      date: record.date,
+      marks: Math.min(500, Math.max(0, Math.round(record.marks))),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function persistAddRevisions(
+  userId: string,
+  items: RevisionItemRecord[]
+): Promise<void> {
+  const path = `users/${userId}/revisions`;
+  try {
+    const batch = writeBatch(db);
+    for (const it of items) {
+      batch.set(doc(db, 'users', userId, 'revisions', it.revisionId), {
+        userId,
+        revisionId: it.revisionId,
+        subjectId: it.subjectId,
+        chapterId: it.chapterId,
+        subject: sanitizeText(it.subject, 100),
+        chapterNum: sanitizeText(it.chapterNum, 30),
+        title: sanitizeText(it.title, 200),
+        cycle: sanitizeText(it.cycle, 40),
+        isoDate: it.isoDate,
+        shiftedDays: Math.min(365, Math.max(0, Math.round(it.shiftedDays))),
+        accent: sanitizeText(it.accent, 20),
+        status: it.status,
+        lastRevisedIso: it.lastRevisedIso ?? null,
+        completedAtIso: it.completedAtIso ?? null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function persistRevisionStatus(
+  userId: string,
+  revisionId: string,
+  status: RevisionStatus,
+  completedAtIso: string | null = status === 'completed' ? getTodayISO() : null,
+  lastRevisedIso: string | null = status === 'completed' ? getTodayISO() : null
+): Promise<void> {
+  const path = `users/${userId}/revisions/${revisionId}`;
+  try {
+    await updateDoc(doc(db, 'users', userId, 'revisions', revisionId), {
+      status,
+      completedAtIso,
+      lastRevisedIso,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function persistDeleteRevision(
+  userId: string,
+  revisionId: string
+): Promise<void> {
+  const path = `users/${userId}/revisions/${revisionId}`;
+  try {
+    await deleteDoc(doc(db, 'users', userId, 'revisions', revisionId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function persistDeleteAllRevisions(
+  userId: string,
+  revisionIds: string[]
+): Promise<void> {
+  if (!revisionIds.length) return;
+  const path = `users/${userId}/revisions`;
+  const chunkSize = 400;
+  try {
+    for (let i = 0; i < revisionIds.length; i += chunkSize) {
+      const chunk = revisionIds.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      for (const revisionId of chunk) {
+        batch.delete(doc(db, 'users', userId, 'revisions', revisionId));
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+function mapDocToPublicProfile(raw: Record<string, unknown>): PublicStudentProfile {
+  const ts = raw.updatedAt as Timestamp | undefined;
+  let updatedAtIso: string | null = null;
+  if (ts && typeof ts.toDate === 'function') {
+    const d = ts.toDate();
+    updatedAtIso = d.toISOString().slice(0, 10);
+  }
+  return {
+    userId: String(raw.userId || ''),
+    handle: typeof raw.handle === 'string' && isValidHandle(raw.handle) ? raw.handle : null,
+    displayName: String(raw.displayName || 'Student'),
+    searchName: String(raw.searchName || ''),
+    photoURL: safeExternalPhotoUrl(typeof raw.photoURL === 'string' ? raw.photoURL : null),
+    hscCompletedChapters: typeof raw.hscCompletedChapters === 'number' ? raw.hscCompletedChapters : 0,
+    hscTotalChapters: typeof raw.hscTotalChapters === 'number' ? raw.hscTotalChapters : 1,
+    hscPercent: typeof raw.hscPercent === 'number' ? raw.hscPercent : 0,
+    collegeSyllabusName: typeof raw.collegeSyllabusName === 'string' ? raw.collegeSyllabusName : null,
+    collegeSyllabusCompleted:
+      typeof raw.collegeSyllabusCompleted === 'number' ? raw.collegeSyllabusCompleted : 0,
+    collegeSyllabusTotal:
+      typeof raw.collegeSyllabusTotal === 'number' ? raw.collegeSyllabusTotal : 0,
+    collegeSyllabusPercent:
+      typeof raw.collegeSyllabusPercent === 'number' ? raw.collegeSyllabusPercent : 0,
+    potentialTotal: typeof raw.potentialTotal === 'number' ? raw.potentialTotal : null,
+    potentialMaxTotal: typeof raw.potentialMaxTotal === 'number' ? raw.potentialMaxTotal : 1300,
+    potentialAssessedCount:
+      typeof raw.potentialAssessedCount === 'number' ? raw.potentialAssessedCount : 0,
+    potentialGrade: typeof raw.potentialGrade === 'string' ? raw.potentialGrade : '—',
+    potentialGpa: typeof raw.potentialGpa === 'string' ? raw.potentialGpa : '—',
+    subjects: Array.isArray(raw.subjects) ? (raw.subjects as PublicStudentProfile['subjects']) : [],
+    collegeExams: Array.isArray(raw.collegeExams)
+      ? (raw.collegeExams as PublicStudentProfile['collegeExams'])
+      : [],
+    medicalNextDate: typeof raw.medicalNextDate === 'string' ? raw.medicalNextDate : null,
+    medicalMaxMarks: typeof raw.medicalMaxMarks === 'number' ? raw.medicalMaxMarks : 100,
+    medicalLatestMarks: typeof raw.medicalLatestMarks === 'number' ? raw.medicalLatestMarks : null,
+    medicalAverageMarks: typeof raw.medicalAverageMarks === 'number' ? raw.medicalAverageMarks : null,
+    medicalExamCount: typeof raw.medicalExamCount === 'number' ? raw.medicalExamCount : 0,
+    medicalRecentMarks: Array.isArray(raw.medicalRecentMarks)
+      ? raw.medicalRecentMarks.filter((n): n is number => typeof n === 'number')
+      : [],
+    duNextDate: typeof raw.duNextDate === 'string' ? raw.duNextDate : null,
+    duMaxMarks: typeof raw.duMaxMarks === 'number' ? raw.duMaxMarks : 100,
+    duLatestMarks: typeof raw.duLatestMarks === 'number' ? raw.duLatestMarks : null,
+    duAverageMarks: typeof raw.duAverageMarks === 'number' ? raw.duAverageMarks : null,
+    duExamCount: typeof raw.duExamCount === 'number' ? raw.duExamCount : 0,
+    duRecentMarks: Array.isArray(raw.duRecentMarks)
+      ? raw.duRecentMarks.filter((n): n is number => typeof n === 'number')
+      : [],
+    updatedAtIso,
+  };
+}
+
+export async function persistPublicProfile(workspace: StudentWorkspaceData): Promise<void> {
+  const snapshot = buildPublicProfileSnapshot(workspace);
+  const path = `publicProfiles/${snapshot.userId}`;
+  try {
+    await setDoc(doc(db, 'publicProfiles', snapshot.userId), {
+      ...snapshot,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchPublicProfilesDirectory(): Promise<PublicStudentProfile[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'publicProfiles'), limit(50)));
+    const items: PublicStudentProfile[] = [];
+    snap.forEach((d) => {
+      items.push(mapDocToPublicProfile(d.data() as Record<string, unknown>));
+    });
+    return items.sort((a, b) => b.hscPercent - a.hscPercent || a.displayName.localeCompare(b.displayName));
+  } catch (error) {
+    console.error('Could not load public profiles:', error);
+    throw error;
+  }
+}
+
+export async function fetchPublicProfileById(idOrHandle: string): Promise<PublicStudentProfile | null> {
+  const cleaned = idOrHandle.trim().replace(/^@+/, '');
+  if (!cleaned || cleaned.length > 128 || !SAFE_ID_PATTERN.test(cleaned)) {
+    return null;
+  }
+  try {
+    const lower = cleaned.toLowerCase();
+    if (isValidHandle(lower)) {
+      const handleSnap = await getDoc(doc(db, 'handles', lower));
+      if (handleSnap.exists()) {
+        const ownerId = (handleSnap.data() as { userId?: string }).userId;
+        if (ownerId && SAFE_ID_PATTERN.test(ownerId)) {
+          const profileSnap = await getDoc(doc(db, 'publicProfiles', ownerId));
+          if (profileSnap.exists()) {
+            return mapDocToPublicProfile(profileSnap.data() as Record<string, unknown>);
+          }
+        }
+      }
+    }
+    const snap = await getDoc(doc(db, 'publicProfiles', cleaned));
+    if (!snap.exists()) return null;
+    return mapDocToPublicProfile(snap.data() as Record<string, unknown>);
+  } catch (error) {
+    console.error('Could not fetch public profile:', error);
+    throw error;
+  }
+}
+
+export async function checkHandleAvailability(
+  rawHandle: string,
+  currentUserId: string
+): Promise<'available' | 'taken' | 'mine' | 'invalid'> {
+  const handle = normalizeHandle(rawHandle);
+  if (!isValidHandle(handle)) return 'invalid';
+  try {
+    const snap = await getDoc(doc(db, 'handles', handle));
+    if (!snap.exists()) return 'available';
+    const ownerId = (snap.data() as { userId?: string }).userId;
+    return ownerId === currentUserId ? 'mine' : 'taken';
+  } catch (error) {
+    console.error('Could not check handle availability:', error);
+    throw error;
+  }
+}
+
+export async function persistUpdateStudentProfile(options: {
+  workspace: StudentWorkspaceData;
+  displayName: string;
+  handle: string;
+  photoURL: string | null;
+}): Promise<{ displayName: string; handle: string | null; photoURL: string | null }> {
+  const uid = options.workspace.userId;
+  const cleanName = sanitizeText(options.displayName, 120);
+  if (!cleanName) {
+    throw new Error('Display name cannot be empty.');
+  }
+
+  const rawHandle = options.handle.trim();
+  const normalizedHandle = rawHandle ? normalizeHandle(rawHandle) : null;
+  if (normalizedHandle !== null && !isValidHandle(normalizedHandle)) {
+    throw new Error('User ID must be 3–30 lowercase letters, numbers, _ or -, starting with a letter or number.');
+  }
+
+  const cleanPhoto = safeExternalPhotoUrl(options.photoURL);
+  if (options.photoURL && options.photoURL.trim() && cleanPhoto === null) {
+    throw new Error('Please use a valid https:// image URL or a JPG, PNG, or WebP upload.');
+  }
+
+  const oldHandle =
+    options.workspace.handle && isValidHandle(options.workspace.handle)
+      ? options.workspace.handle
+      : null;
+
+  const updatedWorkspace: StudentWorkspaceData = {
+    ...options.workspace,
+    displayName: cleanName,
+    handle: normalizedHandle,
+    photoURL: cleanPhoto,
+  };
+  const publicSnapshot = buildPublicProfileSnapshot(updatedWorkspace);
+
+  const userRef = doc(db, 'users', uid);
+  const publicRef = doc(db, 'publicProfiles', uid);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      if (normalizedHandle && normalizedHandle !== oldHandle) {
+        const newHandleRef = doc(db, 'handles', normalizedHandle);
+        const existingClaim = await tx.get(newHandleRef);
+        if (existingClaim.exists()) {
+          const ownerId = (existingClaim.data() as { userId?: string }).userId;
+          if (ownerId !== uid) {
+            throw new Error('HANDLE_TAKEN');
+          }
+        }
+        tx.set(newHandleRef, {
+          handle: normalizedHandle,
+          userId: uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      if (oldHandle && oldHandle !== normalizedHandle) {
+        const oldHandleRef = doc(db, 'handles', oldHandle);
+        const oldSnap = await tx.get(oldHandleRef);
+        if (oldSnap.exists() && (oldSnap.data() as { userId?: string }).userId === uid) {
+          tx.delete(oldHandleRef);
+        }
+      }
+
+      tx.update(userRef, {
+        displayName: cleanName,
+        handle: normalizedHandle,
+        photoURL: cleanPhoto,
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.set(publicRef, {
+        ...publicSnapshot,
+        updatedAt: serverTimestamp(),
+      });
+    });
+
+    return {
+      displayName: cleanName,
+      handle: normalizedHandle,
+      photoURL: cleanPhoto,
+    };
+  } catch (error) {
+    if (error instanceof Error && error.message === 'HANDLE_TAKEN') {
+      throw new Error('That unique user ID is already taken. Please choose another.');
+    }
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid} (profile update)`);
+  }
+}

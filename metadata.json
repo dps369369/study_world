@@ -1,0 +1,6 @@
+{
+  "name": "Study World",
+  "description": "Personal HSC academic command center with syllabus coverage, Saturday-locked potential marks, exam schedules, admission mock tracking, and spaced-repetition revision plans.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
