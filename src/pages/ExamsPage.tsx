@@ -344,14 +344,14 @@ export function ExamsPage({
                   background: collegeTheme.surfaceTint,
                   borderColor: collegeTheme.accentSoftBorder,
                 }}
-                className="adm-card animate-m3-enter group relative overflow-hidden rounded-[22px] border text-left p-6 sm:p-8 flex flex-col justify-between gap-7 min-h-[304px] shadow-surface"
+                className="adm-card animate-m3-enter group relative overflow-hidden rounded-[22px] border text-left p-4 sm:p-8 flex flex-col justify-between gap-5 sm:gap-7 min-h-0 sm:min-h-[304px] shadow-surface"
               >
                 <span
                   className="absolute left-0 top-6 bottom-6 w-1.5 rounded-r-full"
                   style={{ backgroundColor: collegeTheme.accent }}
                   aria-hidden="true"
                 />
-                <div className="adm-card-art pointer-events-none absolute -right-4 -top-2 w-[230px] sm:w-[255px] h-[170px] opacity-95">
+                <div className="adm-card-art pointer-events-none absolute -right-4 -top-2 w-[160px] sm:w-[255px] h-[126px] sm:h-[170px] opacity-80 sm:opacity-95">
                   <AcademicExamArtwork examId="college-exams" accentColor={collegeTheme.accent} />
                 </div>
                 <div className="relative z-10">
@@ -377,7 +377,7 @@ export function ExamsPage({
                   {collegeDaysLeft !== null ? (
                     <>
                       <span
-                        className="text-5xl sm:text-[60px] font-extrabold tracking-tight tabular-nums leading-none"
+                        className="fluid-countdown sm:text-[60px] font-extrabold tracking-tight tabular-nums leading-none"
                         style={{ color: collegeTheme.accent }}
                       >
                         {collegeDaysLeft}
@@ -417,7 +417,7 @@ export function ExamsPage({
                       setEditingSyllabusExamId(null);
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white ${collegeTheme.buttonBg} shadow-sm transition-colors cursor-pointer whitespace-nowrap`}
+                    className={`cta-press inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-bold text-white ${collegeTheme.buttonBg} shadow-sm transition-colors cursor-pointer whitespace-nowrap`}
                   >
                     <span>{nearestCollege ? 'Manage Schedule' : 'Add Exam Schedule'}</span>
                     <span className="material-symbols-rounded text-[16px]" aria-hidden="true">
@@ -434,14 +434,14 @@ export function ExamsPage({
                   background: hsc.theme.surfaceTint,
                   borderColor: hsc.theme.accentSoftBorder,
                 }}
-                className="adm-card animate-m3-enter group relative overflow-hidden rounded-[22px] border text-left p-6 sm:p-8 flex flex-col justify-between gap-7 min-h-[304px] shadow-surface"
+                className="adm-card animate-m3-enter group relative overflow-hidden rounded-[22px] border text-left p-4 sm:p-8 flex flex-col justify-between gap-5 sm:gap-7 min-h-0 sm:min-h-[304px] shadow-surface"
               >
                 <span
                   className="absolute left-0 top-6 bottom-6 w-1.5 rounded-r-full"
                   style={{ backgroundColor: hsc.theme.accent }}
                   aria-hidden="true"
                 />
-                <div className="adm-card-art pointer-events-none absolute -right-4 -top-2 w-[230px] sm:w-[255px] h-[170px] opacity-95">
+                <div className="adm-card-art pointer-events-none absolute -right-4 -top-2 w-[160px] sm:w-[255px] h-[126px] sm:h-[170px] opacity-80 sm:opacity-95">
                   <AcademicExamArtwork examId="hsc-board-exam" accentColor={hsc.theme.accent} />
                 </div>
                 <div className="relative z-10">
@@ -465,7 +465,7 @@ export function ExamsPage({
                 </div>
                 <div className="relative z-10 flex items-baseline gap-2.5 pt-1">
                   <span
-                    className="text-5xl sm:text-[60px] font-extrabold tracking-tight tabular-nums leading-none"
+                    className="fluid-countdown sm:text-[60px] font-extrabold tracking-tight tabular-nums leading-none"
                     style={{ color: hsc.theme.accent }}
                   >
                     {hscDaysLeft.toLocaleString()}
@@ -535,14 +535,14 @@ export function ExamsPage({
                     background: track.theme.surfaceTint,
                     borderColor: track.theme.accentSoftBorder,
                   }}
-                  className="adm-card animate-m3-enter group relative overflow-hidden rounded-[22px] border text-left p-6 sm:p-8 flex flex-col justify-between gap-8 min-h-[320px] shadow-surface cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-m3-primary"
+                  className="adm-card cta-press animate-m3-enter group relative overflow-hidden rounded-[22px] border text-left p-4 sm:p-8 flex flex-col justify-between gap-5 sm:gap-8 min-h-0 sm:min-h-[320px] shadow-surface cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-m3-primary"
                 >
                   <span
                     className="absolute left-0 top-6 bottom-6 w-1.5 rounded-r-full"
                     style={{ backgroundColor: track.theme.accent }}
                     aria-hidden="true"
                   />
-                  <div className="adm-card-art pointer-events-none absolute -right-4 -top-2 w-[240px] sm:w-[270px] h-[175px] opacity-95">
+                  <div className="adm-card-art pointer-events-none absolute -right-4 -top-2 w-[165px] sm:w-[270px] h-[130px] sm:h-[175px] opacity-80 sm:opacity-95">
                     <AdmissionArtwork
                       trackId={track.id}
                       primaryColor={track.theme.accent}
@@ -584,7 +584,7 @@ export function ExamsPage({
                       </p>
                       {track.latestMarks !== null ? (
                         <p
-                          className="text-4xl sm:text-[48px] font-extrabold tracking-tight tabular-nums leading-none"
+                          className="fluid-kpi sm:text-[48px] font-extrabold tracking-tight tabular-nums leading-none"
                           style={{ color: track.theme.accent }}
                         >
                           {track.latestMarks}
@@ -654,7 +654,7 @@ export function ExamsPage({
           <button
             type="button"
             onClick={closeToOverview}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-m3-surface border border-m3-outline text-xs sm:text-sm font-semibold text-m3-onSurface hover:bg-m3-surfaceHover shadow-sm transition-colors cursor-pointer"
+            className="cta-press inline-flex items-center gap-2 px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-full bg-m3-surface border border-m3-outline text-xs sm:text-sm font-semibold text-m3-onSurface hover:bg-m3-surfaceHover shadow-sm transition-colors cursor-pointer"
           >
             <span className="material-symbols-rounded text-[18px]" aria-hidden="true">
               arrow_back
@@ -668,7 +668,7 @@ export function ExamsPage({
               setEditingSyllabusExamId(null);
               setDraftChapterIds([]);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
+            className="cta-press inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] sm:min-h-0 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
           >
             <span className="material-symbols-rounded text-[17px]" aria-hidden="true">
               {isAddingCollegeExam ? 'close' : 'add'}
@@ -728,7 +728,7 @@ export function ExamsPage({
                   value={collegeExamName}
                   onChange={(e) => setCollegeExamName(e.target.value)}
                   placeholder="e.g. Half-Yearly Examination"
-                  className="rounded-xl bg-white border border-m3-outline px-3.5 py-2 text-sm font-semibold text-m3-onSurface"
+                  className="rounded-xl bg-white border border-m3-outline px-3.5 py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-m3-onSurface"
                 />
               </label>
               <label className="flex flex-col gap-1 sm:w-48">
@@ -740,7 +740,7 @@ export function ExamsPage({
                   required
                   value={collegeExamDate}
                   onChange={(e) => setCollegeExamDate(e.target.value)}
-                  className="rounded-xl bg-white border border-m3-outline px-3.5 py-2 text-sm font-semibold text-m3-onSurface"
+                  className="rounded-xl bg-white border border-m3-outline px-3.5 py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-m3-onSurface"
                 />
               </label>
             </div>
@@ -755,7 +755,7 @@ export function ExamsPage({
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-bold cursor-pointer"
+                className="cta-press px-5 py-2 min-h-[44px] sm:min-h-0 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-bold cursor-pointer"
               >
                 Save Exam &amp; Syllabus
               </button>
@@ -953,7 +953,7 @@ export function ExamsPage({
         <button
           type="button"
           onClick={closeToOverview}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-m3-surface border border-m3-outline text-xs sm:text-sm font-semibold text-m3-onSurface hover:bg-m3-surfaceHover shadow-sm transition-colors cursor-pointer"
+          className="cta-press inline-flex items-center gap-2 px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-full bg-m3-surface border border-m3-outline text-xs sm:text-sm font-semibold text-m3-onSurface hover:bg-m3-surfaceHover shadow-sm transition-colors cursor-pointer"
         >
           <span className="material-symbols-rounded text-[18px]" aria-hidden="true">
             arrow_back
@@ -963,7 +963,7 @@ export function ExamsPage({
         <button
           type="button"
           onClick={() => openTrack(otherTrackId)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-m3-surface border border-m3-outline text-xs font-semibold text-m3-onSurfaceVariant hover:text-m3-onSurface hover:bg-m3-surfaceHover transition-colors cursor-pointer"
+          className="cta-press inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-full bg-m3-surface border border-m3-outline text-xs font-semibold text-m3-onSurfaceVariant hover:text-m3-onSurface hover:bg-m3-surfaceHover transition-colors cursor-pointer"
         >
           <span>Switch to {otherTrack.name}</span>
           <span className="material-symbols-rounded text-[16px]" aria-hidden="true">
@@ -1012,7 +1012,7 @@ export function ExamsPage({
                   setIsEditingDate((v) => !v);
                   setFeedback(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-white/10 hover:bg-white/18 border border-white/15 transition-colors cursor-pointer whitespace-nowrap"
+                className="cta-press inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-bold text-white bg-white/10 hover:bg-white/18 border border-white/15 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <span className="material-symbols-rounded text-[16px]" aria-hidden="true">
                   edit_calendar
@@ -1036,20 +1036,20 @@ export function ExamsPage({
                   required
                   value={admDateDraft}
                   onChange={(e) => setAdmDateDraft(e.target.value)}
-                  className="rounded-xl bg-white/10 border border-white/20 px-3.5 py-2 text-sm font-semibold text-white"
+                  className="rounded-xl bg-white/10 border border-white/20 px-3.5 py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-white"
                 />
               </label>
               <div className="flex items-center gap-2">
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-900 bg-white cursor-pointer"
+                  className="cta-press px-4 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs sm:text-sm font-bold text-slate-900 bg-white cursor-pointer"
                 >
                   Save Date
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsEditingDate(false)}
-                  className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-300 hover:text-white cursor-pointer"
+                  className="px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs sm:text-sm font-semibold text-slate-300 hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1108,7 +1108,7 @@ export function ExamsPage({
                 setIsRecordingMark((v) => !v);
                 setFeedback(null);
               }}
-              className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white ${track.theme.buttonBg} shadow-sm cursor-pointer`}
+              className={`cta-press inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] sm:min-h-0 rounded-xl text-sm font-bold text-white ${track.theme.buttonBg} shadow-sm cursor-pointer`}
             >
               <span className="material-symbols-rounded text-[18px]" aria-hidden="true">
                 {isRecordingMark ? 'close' : 'add_chart'}
@@ -1139,7 +1139,7 @@ export function ExamsPage({
                 required
                 value={admRecordDate}
                 onChange={(e) => setAdmRecordDate(e.target.value)}
-                className="rounded-xl bg-white border border-m3-outline px-3.5 py-2 text-sm font-semibold text-m3-onSurface"
+                className="rounded-xl bg-white border border-m3-outline px-3.5 py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-m3-onSurface"
               />
             </label>
             <label className="flex flex-col gap-1.5 sm:w-44">
@@ -1154,20 +1154,20 @@ export function ExamsPage({
                 value={admRecordMarks}
                 onChange={(e) => setAdmRecordMarks(e.target.value)}
                 placeholder="e.g. 76"
-                className="pm-mark-input rounded-xl bg-white border border-m3-outline px-3.5 py-2 text-sm font-bold text-m3-onSurface tabular-nums"
+                className="pm-mark-input rounded-xl bg-white border border-m3-outline px-3.5 py-2 min-h-[44px] sm:min-h-0 text-sm font-bold text-m3-onSurface tabular-nums"
               />
             </label>
             <div className="flex items-center gap-2.5 sm:ml-auto">
               <button
                 type="submit"
-                className={`px-5 py-2 rounded-xl text-sm font-bold text-white ${track.theme.buttonBg} cursor-pointer`}
+                className={`cta-press px-5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-sm font-bold text-white ${track.theme.buttonBg} cursor-pointer`}
               >
                 Save Result
               </button>
               <button
                 type="button"
                 onClick={() => setIsRecordingMark(false)}
-                className="px-3.5 py-2 rounded-xl text-sm font-semibold text-m3-onSurfaceVariant hover:text-m3-onSurface cursor-pointer"
+                className="px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-sm font-semibold text-m3-onSurfaceVariant hover:text-m3-onSurface cursor-pointer"
               >
                 Cancel
               </button>

@@ -234,7 +234,7 @@ export function RevisionPage({
                 setConfirmReset((v) => !v);
                 setPlanFeedback(null);
               }}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-bold transition cursor-pointer ${
+              className={`cta-press inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-full border text-xs font-bold transition cursor-pointer ${
                 confirmReset
                   ? 'bg-rose-50 border-rose-300 text-rose-700'
                   : 'bg-m3-surface border-m3-outline text-m3-onSurfaceVariant hover:text-rose-700 hover:border-rose-200 hover:bg-rose-50/70'
@@ -253,7 +253,7 @@ export function RevisionPage({
               setConfirmReset(false);
               setPlanFeedback(null);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-m3-onSurface hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition cursor-pointer"
+            className="cta-press inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-4 py-2 sm:py-1.5 rounded-full bg-m3-onSurface hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition cursor-pointer"
           >
             <span className="material-symbols-rounded text-[16px]" aria-hidden="true">
               {showPlanner ? 'close' : 'add'}
@@ -656,7 +656,7 @@ export function RevisionPage({
                     type="button"
                     onClick={() => void handleCompleteToday(todayTask, true)}
                     style={{ backgroundColor: todayTask.accent }}
-                    className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-bold shadow-sm hover:opacity-95 transition cursor-pointer"
+                    className="cta-press inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-3 rounded-xl text-white text-sm font-bold shadow-sm hover:opacity-95 transition cursor-pointer"
                   >
                     <span className="material-symbols-rounded text-[19px]" aria-hidden="true">
                       task_alt
@@ -672,7 +672,7 @@ export function RevisionPage({
                       )
                     }
                     aria-label={`Delete today's mission ${todayTask.subject} ${todayTask.chapterNum}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 hover:bg-rose-50 border border-m3-outline hover:border-rose-200 text-xs font-bold text-m3-onSurfaceVariant hover:text-rose-700 transition cursor-pointer"
+                    className="cta-press inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-xl bg-white/90 hover:bg-rose-50 border border-m3-outline hover:border-rose-200 text-xs font-bold text-m3-onSurfaceVariant hover:text-rose-700 transition cursor-pointer"
                   >
                     <span className="material-symbols-rounded text-[15px]" aria-hidden="true">
                       delete
@@ -733,7 +733,7 @@ export function RevisionPage({
             </span>
           </div>
         </div>
-        <div className="grid grid-cols-7 gap-2 sm:gap-3">
+        <div className="grid grid-cols-7 gap-1 sm:gap-3">
           {vm.weekDays.map((d) => {
             const dot = {
               completed: <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />,
@@ -746,7 +746,7 @@ export function RevisionPage({
             return (
               <div
                 key={d.iso}
-                className={`rounded-2xl py-3 px-1.5 flex flex-col items-center justify-center gap-1.5 border transition ${
+                className={`rounded-2xl py-2.5 px-0.5 sm:py-3 sm:px-1.5 flex flex-col items-center justify-center gap-1.5 border transition ${
                   d.isToday
                     ? 'bg-m3-primarySoft/70 border-m3-primary/40 shadow-sm'
                     : 'bg-slate-50/70 border-m3-outline/70'
@@ -874,52 +874,55 @@ export function RevisionPage({
         aria-label="Revision Overview"
         className="bg-m3-surface rounded-command border border-m3-outline shadow-surface overflow-hidden"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-m3-outline">
-          <div className="p-5 sm:p-6 flex items-center gap-4">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-              <span className="material-symbols-rounded text-[22px]" aria-hidden="true">
+        <div className="grid grid-cols-3 divide-x divide-m3-outline">
+          <div className="p-3 sm:p-6 flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-4 min-w-0">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <span className="material-symbols-rounded text-[19px] sm:text-[22px]" aria-hidden="true">
                 check_circle
               </span>
             </div>
-            <div>
-              <span className="block text-2xl font-extrabold text-m3-onSurface tabular-nums leading-none">
+            <div className="min-w-0">
+              <span className="block text-xl sm:text-2xl font-extrabold text-m3-onSurface tabular-nums leading-none">
                 {vm.overviewCounts.completed}
               </span>
-              <span className="block text-xs font-semibold text-m3-onSurfaceVariant mt-1">
-                Completed Revisions
+              <span className="block text-[10px] sm:text-xs font-semibold text-m3-onSurfaceVariant mt-1 truncate">
+                <span className="sm:hidden">Completed</span>
+                <span className="hidden sm:inline">Completed Revisions</span>
               </span>
             </div>
           </div>
 
-          <div className="p-5 sm:p-6 flex items-center gap-4">
-            <div className="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
-              <span className="material-symbols-rounded text-[22px]" aria-hidden="true">
+          <div className="p-3 sm:p-6 flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-4 min-w-0">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+              <span className="material-symbols-rounded text-[19px] sm:text-[22px]" aria-hidden="true">
                 event_upcoming
               </span>
             </div>
-            <div>
-              <span className="block text-2xl font-extrabold text-m3-onSurface tabular-nums leading-none">
+            <div className="min-w-0">
+              <span className="block text-xl sm:text-2xl font-extrabold text-m3-onSurface tabular-nums leading-none">
                 {vm.overviewCounts.upcoming}
               </span>
-              <span className="block text-xs font-semibold text-m3-onSurfaceVariant mt-1">
-                Upcoming Revisions
+              <span className="block text-[10px] sm:text-xs font-semibold text-m3-onSurfaceVariant mt-1 truncate">
+                <span className="sm:hidden">Upcoming</span>
+                <span className="hidden sm:inline">Upcoming Revisions</span>
               </span>
             </div>
           </div>
 
-          <div className="p-5 sm:p-6 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-4">
-              <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-                <span className="material-symbols-rounded text-[22px]" aria-hidden="true">
+          <div className="p-3 sm:p-6 flex flex-col sm:flex-row items-center sm:justify-between text-center sm:text-left gap-1.5 sm:gap-3 min-w-0">
+            <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-4 min-w-0">
+              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <span className="material-symbols-rounded text-[19px] sm:text-[22px]" aria-hidden="true">
                   history_toggle_off
                 </span>
               </div>
-              <div>
-                <span className="block text-2xl font-extrabold text-m3-onSurface tabular-nums leading-none">
+              <div className="min-w-0">
+                <span className="block text-xl sm:text-2xl font-extrabold text-m3-onSurface tabular-nums leading-none">
                   {vm.overviewCounts.missed}
                 </span>
-                <span className="block text-xs font-semibold text-m3-onSurfaceVariant mt-1">
-                  Missed Revisions
+                <span className="block text-[10px] sm:text-xs font-semibold text-m3-onSurfaceVariant mt-1 truncate">
+                  <span className="sm:hidden">Missed</span>
+                  <span className="hidden sm:inline">Missed Revisions</span>
                 </span>
               </div>
             </div>
@@ -927,13 +930,24 @@ export function RevisionPage({
               <button
                 type="button"
                 onClick={() => setShowMissedDrawer((v) => !v)}
-                className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition cursor-pointer shrink-0"
+                className="hidden sm:inline-flex px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition cursor-pointer shrink-0"
               >
                 {showMissedDrawer ? 'Hide' : 'View missed'}
               </button>
             )}
           </div>
         </div>
+        {vm.missedList.length > 0 && (
+          <div className="sm:hidden border-t border-m3-outline px-4 py-2 bg-rose-50/40 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setShowMissedDrawer((v) => !v)}
+              className="cta-press inline-flex items-center justify-center gap-1 min-h-[40px] px-4 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold transition cursor-pointer"
+            >
+              <span>{showMissedDrawer ? 'Hide missed sessions' : `View ${vm.missedList.length} missed`}</span>
+            </button>
+          </div>
+        )}
 
         {showMissedDrawer && vm.missedList.length > 0 && (
           <div className="border-t border-m3-outline bg-rose-50/35 px-5 sm:px-6 py-4 flex flex-col gap-2.5">

@@ -233,3 +233,109 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Native Android touch & viewport precision */
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  summary,
+  label {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Reusable proportional split utility: exact 9:3 on PC, 3:1 on Android */
+.ratio-3-1 {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: clamp(0.75rem, 2vw, 1.25rem);
+}
+
+/* Adaptive frosted glass top app bar & bottom navigation bar */
+.frosted-top-bar {
+  background-color: rgba(242, 245, 250, 0.84);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.frosted-bottom-nav {
+  background-color: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  padding-bottom: max(6px, env(safe-area-inset-bottom));
+}
+
+/* Tactile press feedback on nav buttons & primary CTAs */
+.nav-pill-btn:active,
+.bottom-nav-btn:active,
+.cta-press:active {
+  transform: scale(0.95);
+}
+
+.bottom-nav-btn {
+  min-height: 52px;
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1), color 180ms ease;
+}
+
+.cta-press {
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1), background-color 180ms ease, box-shadow 180ms ease, opacity 180ms ease;
+}
+
+/* Subtle thin scrollbars on desktop/monitor viewports */
+@media (min-width: 768px) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(15, 23, 42, 0.16);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(15, 23, 42, 0.28);
+    background-clip: content-box;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(15, 23, 42, 0.18) transparent;
+  }
+}
+
+/* Fluid mobile card rhythm & responsive clamp sizing */
+@media (max-width: 639px) {
+  .subject-cover-card:not(.subject-panoramic-card) {
+    min-height: 168px;
+  }
+
+  .subject-panoramic-card {
+    min-height: 132px;
+  }
+
+  .adm-card {
+    min-height: auto;
+  }
+
+  .fluid-kpi {
+    font-size: clamp(1.65rem, 7.5vw, 2.5rem);
+  }
+
+  .fluid-countdown {
+    font-size: clamp(2.15rem, 11vw, 3.25rem);
+  }
+}
+

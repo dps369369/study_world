@@ -17,7 +17,7 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
       <section
         id="upcoming-exams-banner"
         aria-label="Upcoming Exams"
-        className="animate-m3-enter command-banner-bg rounded-command text-white shadow-command border border-white/10 px-6 py-6 sm:px-8 sm:py-7 relative overflow-hidden"
+        className="animate-m3-enter command-banner-bg rounded-command text-white shadow-command border border-white/10 p-4 sm:px-8 sm:py-7 relative overflow-hidden"
       >
         <svg
           className="pointer-events-none absolute -right-12 -top-16 w-72 h-72 text-sky-400/10"
@@ -88,8 +88,8 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
                           <span
                             className={
                               isNearest
-                                ? 'text-5xl sm:text-[60px] font-extrabold tracking-tight text-amber-400 nearest-exam-glow leading-none tabular-nums'
-                                : 'text-4xl sm:text-[46px] font-bold tracking-tight text-white/95 leading-none tabular-nums'
+                                ? 'fluid-countdown sm:text-[60px] font-extrabold tracking-tight text-amber-400 nearest-exam-glow leading-none tabular-nums'
+                                : 'text-3xl sm:text-[46px] font-bold tracking-tight text-white/95 leading-none tabular-nums'
                             }
                           >
                             {exam.daysRemaining}
@@ -127,10 +127,10 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
           <section
             key={card.id}
             aria-label={card.title}
-            className="bg-m3-surface hover:bg-m3-surfaceHover transition-colors duration-200 px-6 py-5 sm:px-7 sm:py-6 flex flex-col justify-between gap-4"
+            className="bg-m3-surface hover:bg-m3-surfaceHover transition-colors duration-200 p-4 sm:px-7 sm:py-6 flex flex-col justify-between gap-4"
           >
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
+            <div className="ratio-3-1 items-center">
+              <div className="flex items-center gap-3 min-w-0">
                 <div
                   className={`w-9 h-9 rounded-xl ${card.iconBg} ${card.iconColor} flex items-center justify-center shrink-0`}
                 >
@@ -138,18 +138,18 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
                     {card.icon}
                   </span>
                 </div>
-                <div>
-                  <h3 className="text-base sm:text-[17px] font-bold tracking-tight text-m3-onSurface leading-snug">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-[17px] font-bold tracking-tight text-m3-onSurface leading-snug truncate">
                     {card.title}
                   </h3>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-m3-onSurfaceVariant">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-m3-onSurfaceVariant truncate">
                     {card.subtitle}
                   </p>
                 </div>
               </div>
-              <span className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-m3-onSurface tabular-nums leading-none">
+              <span className="fluid-kpi sm:text-[38px] font-extrabold tracking-tight text-m3-onSurface tabular-nums leading-none text-right">
                 {card.coveragePercent}
-                <span className="text-lg font-bold text-m3-onSurfaceVariant ml-0.5">%</span>
+                <span className="text-base sm:text-lg font-bold text-m3-onSurfaceVariant ml-0.5">%</span>
               </span>
             </div>
             <div className="pt-0.5">
@@ -179,7 +179,7 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
             <section
               key={card.id}
               aria-label={card.title}
-              className="bg-m3-surface hover:bg-m3-surfaceHover transition-colors duration-200 px-6 py-5 sm:px-7 sm:py-6 flex flex-col justify-between gap-5"
+              className="bg-m3-surface hover:bg-m3-surfaceHover transition-colors duration-200 p-4 sm:px-7 sm:py-6 flex flex-col justify-between gap-4 sm:gap-5"
             >
               <div className="flex items-center gap-3">
                 <div

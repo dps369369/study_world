@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import { AuthGate } from './components/AuthGate';
+import { BottomNav } from './components/BottomNav';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { RequireUserIdGate } from './components/RequireUserIdGate';
@@ -120,7 +121,7 @@ function StudyWorldShell() {
   }
 
   return (
-    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex-1 flex flex-col">
+    <div className="min-h-screen flex flex-col">
       <Header
         activePage={activePage}
         onNavigate={handleNavigate}
@@ -128,19 +129,23 @@ function StudyWorldShell() {
         onOpenMyProfile={handleOpenMyProfile}
       />
 
-      {activePage === 'home' && <HomePage workspace={workspace} />}
-      {activePage === 'subjects' && (
-        <SubjectsPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
-      )}
-      {activePage === 'potential-mark' && (
-        <PotentialMarkPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
-      )}
-      {activePage === 'exams' && (
-        <ExamsPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
-      )}
-      {activePage === 'revision' && (
-        <RevisionPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
-      )}
+      <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-24 md:pb-8 flex-1 flex flex-col">
+        {activePage === 'home' && <HomePage workspace={workspace} />}
+        {activePage === 'subjects' && (
+          <SubjectsPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
+        )}
+        {activePage === 'potential-mark' && (
+          <PotentialMarkPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
+        )}
+        {activePage === 'exams' && (
+          <ExamsPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
+        )}
+        {activePage === 'revision' && (
+          <RevisionPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
+        )}
+      </div>
+
+      <BottomNav activePage={activePage} onNavigate={handleNavigate} />
 
       <StudentSearchModal
         isOpen={searchOpen}

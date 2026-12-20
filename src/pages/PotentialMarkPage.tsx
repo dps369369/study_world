@@ -223,14 +223,14 @@ export function PotentialMarkPage({
               Expected HSC Total
             </span>
           </div>
-          <div className="flex items-baseline gap-2.5 flex-wrap">
-            <span className="text-5xl sm:text-[62px] font-extrabold tracking-tight text-white leading-none tabular-nums">
-              {summary.totalCurrent.toLocaleString()}
-            </span>
-            <span className="text-xl sm:text-2xl font-bold text-slate-400 tabular-nums">
-              / {UNIVERSAL_ACADEMIC_DATA.maxTotalMarks.toLocaleString()}
-            </span>
-          </div>
+            <div className="flex items-baseline gap-2.5 flex-wrap">
+              <span className="fluid-countdown sm:text-[62px] font-extrabold tracking-tight text-white leading-none tabular-nums">
+                {summary.totalCurrent.toLocaleString()}
+              </span>
+              <span className="text-xl sm:text-2xl font-bold text-slate-400 tabular-nums">
+                / {UNIVERSAL_ACADEMIC_DATA.maxTotalMarks.toLocaleString()}
+              </span>
+            </div>
           <div className="flex items-center gap-2.5 flex-wrap pt-0.5">
             {summary.deltaMarks !== null && summary.deltaPercent !== null && summary.totalPrevious !== null ? (
               <>
@@ -400,7 +400,7 @@ export function PotentialMarkPage({
             type="button"
             disabled={!canEditMarks}
             onClick={handleFocusNextPending}
-            className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white transition-all shadow-sm shrink-0 ${
+            className={`cta-press inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] sm:min-h-0 rounded-xl text-sm font-bold text-white transition-all shadow-sm shrink-0 ${
               canEditMarks
                 ? 'bg-m3-onSurface hover:bg-slate-800 cursor-pointer'
                 : 'bg-slate-400 cursor-not-allowed'
@@ -458,7 +458,7 @@ export function PotentialMarkPage({
                     backgroundColor: isPending ? '#FFFDF7' : '#FFFFFF',
                     borderColor: isPending ? '#FDE68A' : '#E2E8F0',
                   }}
-                  className="pm-strip relative overflow-hidden rounded-2xl border px-4 sm:px-5 py-3 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
+                  className="pm-strip relative overflow-hidden rounded-2xl border p-4 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
                 >
                   <span
                     className="absolute left-0 top-0 bottom-0 w-1.5"
@@ -544,7 +544,7 @@ export function PotentialMarkPage({
                           });
                         }}
                         aria-label={`${subject.name} target mark`}
-                        className="pm-mark-input w-12 text-right text-xs sm:text-sm font-bold text-m3-primary bg-slate-50 border border-m3-outline rounded-lg px-1.5 py-0.5 focus:outline-none focus:border-m3-primary tabular-nums"
+                        className="pm-mark-input w-12 min-h-[44px] sm:min-h-0 text-right text-xs sm:text-sm font-bold text-m3-primary bg-slate-50 border border-m3-outline rounded-lg px-1.5 py-0.5 focus:outline-none focus:border-m3-primary tabular-nums"
                       />
                     </label>
 
@@ -595,7 +595,7 @@ export function PotentialMarkPage({
                           if (e.key === 'Enter') e.currentTarget.blur();
                         }}
                         aria-label={`${subject.name} potential mark out of 100`}
-                        className={`pm-mark-input pm-inline-mark w-[58px] sm:w-[64px] text-right text-2xl sm:text-[26px] font-extrabold tracking-tight text-m3-onSurface border border-m3-outline/80 rounded-xl px-2 py-0.5 focus:outline-none tabular-nums leading-none ${
+                        className={`pm-mark-input pm-inline-mark w-[58px] sm:w-[64px] min-h-[44px] sm:min-h-0 text-right text-2xl sm:text-[26px] font-extrabold tracking-tight text-m3-onSurface border border-m3-outline/80 rounded-xl px-2 py-0.5 focus:outline-none tabular-nums leading-none ${
                           canEditMarks ? 'bg-m3-bg/70' : 'bg-slate-100 cursor-not-allowed'
                         }`}
                       />
@@ -651,13 +651,13 @@ export function PotentialMarkPage({
 
     return (
       <div className="flex flex-col gap-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-m3-surface rounded-command border border-m3-outline shadow-surface p-5 flex flex-col justify-between">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="bg-m3-surface rounded-command border border-m3-outline shadow-surface p-4 sm:p-5 flex flex-col justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-m3-onSurfaceVariant">
               Cumulative Gain
             </p>
             <p
-              className={`text-3xl sm:text-[34px] font-extrabold tracking-tight leading-none mt-2 tabular-nums ${
+              className={`fluid-kpi sm:text-[34px] font-extrabold tracking-tight leading-none mt-2 tabular-nums ${
                 totalGain > 0 ? 'text-emerald-700' : totalGain < 0 ? 'text-rose-700' : 'text-slate-600'
               }`}
             >
@@ -669,11 +669,11 @@ export function PotentialMarkPage({
               {series.length ? `From ${series[0].total.toLocaleString()} to ${summary.totalCurrent.toLocaleString()}` : '—'}
             </p>
           </div>
-          <div className="bg-m3-surface rounded-command border border-m3-outline shadow-surface p-5 flex flex-col justify-between">
+          <div className="bg-m3-surface rounded-command border border-m3-outline shadow-surface p-4 sm:p-5 flex flex-col justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-m3-onSurfaceVariant">
               Weekly Velocity
             </p>
-            <p className="text-3xl sm:text-[34px] font-extrabold tracking-tight text-m3-onSurface leading-none mt-2 tabular-nums">
+            <p className="fluid-kpi sm:text-[34px] font-extrabold tracking-tight text-m3-onSurface leading-none mt-2 tabular-nums">
               {Number(avgWeeklyGain) > 0 ? '+' : ''}
               {avgWeeklyGain}
               <span className="text-sm font-bold text-m3-onSurfaceVariant ml-1">/ wk</span>
@@ -682,7 +682,7 @@ export function PotentialMarkPage({
               Average total mark gain
             </p>
           </div>
-          <div className="bg-m3-surface rounded-command border border-m3-outline shadow-surface p-5 flex flex-col justify-between">
+          <div className="bg-m3-surface rounded-command border border-m3-outline shadow-surface p-4 sm:p-5 flex flex-col justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-m3-onSurfaceVariant">
               Strongest Momentum
             </p>
@@ -693,7 +693,7 @@ export function PotentialMarkPage({
               {topImprover ? `${topImprover.netGain > 0 ? '+' : ''}${topImprover.netGain} marks` : '—'}
             </p>
           </div>
-          <div className="bg-m3-surface rounded-command border border-m3-outline shadow-surface p-5 flex flex-col justify-between">
+          <div className="bg-m3-surface rounded-command border border-m3-outline shadow-surface p-4 sm:p-5 flex flex-col justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-m3-onSurfaceVariant">
               Weekly Movement
             </p>
@@ -911,13 +911,13 @@ export function PotentialMarkPage({
               Uniform 0–100 scale for accurate comparison
             </p>
           </div>
-          <div className="inline-flex items-center p-1 rounded-xl bg-m3-surface border border-m3-outline shadow-sm self-start sm:self-auto">
+          <div className="inline-flex items-center p-1 rounded-xl bg-m3-surface border border-m3-outline shadow-sm self-start sm:self-auto max-w-full overflow-x-auto no-scrollbar">
             {groups.map((grp) => (
               <button
                 key={grp}
                 type="button"
                 onClick={() => setChartGroupFilter(grp)}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                className={`cta-press px-3 py-1.5 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
                   chartGroupFilter === grp
                     ? 'bg-m3-onSurface text-white'
                     : 'text-m3-onSurfaceVariant hover:text-m3-onSurface'
@@ -1048,7 +1048,7 @@ export function PotentialMarkPage({
               <select
                 value={historyWeekFilter}
                 onChange={(e) => setHistoryWeekFilter(e.target.value)}
-                className="rounded-xl bg-m3-bg border border-m3-outline px-3 py-2 text-xs sm:text-sm font-semibold text-m3-onSurface"
+                className="rounded-xl bg-m3-bg border border-m3-outline px-3 py-2 min-h-[44px] sm:min-h-0 text-xs sm:text-sm font-semibold text-m3-onSurface"
               >
                 <option value="all">All Weeks</option>
                 {uniqueWeeks.map((wk) => (
@@ -1065,7 +1065,7 @@ export function PotentialMarkPage({
               <select
                 value={historySubjectFilter}
                 onChange={(e) => setHistorySubjectFilter(e.target.value)}
-                className="rounded-xl bg-m3-bg border border-m3-outline px-3 py-2 text-xs sm:text-sm font-semibold text-m3-onSurface"
+                className="rounded-xl bg-m3-bg border border-m3-outline px-3 py-2 min-h-[44px] sm:min-h-0 text-xs sm:text-sm font-semibold text-m3-onSurface"
               >
                 <option value="all">All 13 Papers</option>
                 {UNIVERSAL_ACADEMIC_DATA.subjects.map((s) => (
@@ -1082,7 +1082,7 @@ export function PotentialMarkPage({
               <select
                 value={historyStatusFilter}
                 onChange={(e) => setHistoryStatusFilter(e.target.value)}
-                className="rounded-xl bg-m3-bg border border-m3-outline px-3 py-2 text-xs sm:text-sm font-semibold text-m3-onSurface"
+                className="rounded-xl bg-m3-bg border border-m3-outline px-3 py-2 min-h-[44px] sm:min-h-0 text-xs sm:text-sm font-semibold text-m3-onSurface"
               >
                 <option value="all">All Statuses</option>
                 <option value="improved">Improved</option>
@@ -1099,7 +1099,7 @@ export function PotentialMarkPage({
               setHistorySubjectFilter('all');
               setHistoryStatusFilter('all');
             }}
-            className="self-start md:self-end px-3.5 py-2 rounded-xl text-xs font-bold text-m3-onSurfaceVariant hover:text-m3-onSurface hover:bg-m3-bg border border-m3-outline transition-colors cursor-pointer whitespace-nowrap"
+            className="cta-press self-start md:self-end px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-bold text-m3-onSurfaceVariant hover:text-m3-onSurface hover:bg-m3-bg border border-m3-outline transition-colors cursor-pointer whitespace-nowrap"
           >
             Reset Filters
           </button>
@@ -1205,7 +1205,7 @@ export function PotentialMarkPage({
       <section
         id="pm-hero-banner"
         aria-label="Overall Expected Performance"
-        className="animate-m3-enter pm-hero-bg rounded-command text-white shadow-command border border-white/10 px-6 py-6 sm:px-8 sm:py-7 relative overflow-hidden"
+        className="animate-m3-enter pm-hero-bg rounded-command text-white shadow-command border border-white/10 p-4 sm:px-8 sm:py-7 relative overflow-hidden"
       >
         {renderHero()}
       </section>
@@ -1224,7 +1224,7 @@ export function PotentialMarkPage({
               role="tab"
               aria-selected={isActive}
               onClick={() => setActiveTab(tab.id)}
-              className={`pm-tab-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap ${
+              className={`pm-tab-btn cta-press inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap ${
                 isActive
                   ? 'bg-m3-onSurface text-white shadow-sm'
                   : 'text-m3-onSurfaceVariant hover:text-m3-onSurface'

@@ -19,8 +19,8 @@ export function AuthGate({ onOpenSearch }: { onOpenSearch: () => void }) {
   };
 
   return (
-    <div className="min-h-screen bg-m3-bg flex flex-col justify-center px-4 sm:px-6 py-6 sm:py-10">
-      <main className="w-full max-w-4xl mx-auto flex flex-col gap-4 sm:gap-6 animate-m3-enter">
+    <div className="min-h-screen bg-m3-bg flex flex-col justify-center px-4 sm:px-6 py-4 sm:py-10">
+      <main className="w-full max-w-4xl mx-auto flex flex-col gap-3.5 sm:gap-6 animate-m3-enter">
         {/* Top brand mark */}
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-m3-onSurface text-white flex items-center justify-center shrink-0">
@@ -36,7 +36,7 @@ export function AuthGate({ onOpenSearch }: { onOpenSearch: () => void }) {
         {/* Split Command Card */}
         <section className="grid grid-cols-1 md:grid-cols-12 rounded-command overflow-hidden shadow-command border border-m3-outline bg-m3-surface">
           {/* Dark atmosphere left panel matching Upcoming Exams banner */}
-          <div className="md:col-span-7 command-banner-bg text-white p-6 sm:p-10 relative overflow-hidden flex flex-col justify-between gap-6 sm:gap-8">
+          <div className="md:col-span-6 lg:col-span-7 command-banner-bg text-white p-5 sm:p-7 lg:p-10 relative overflow-hidden flex flex-col justify-between gap-4 sm:gap-8">
             <svg
               className="pointer-events-none absolute -right-12 -top-16 w-72 h-72 text-sky-400/10"
               viewBox="0 0 240 240"
@@ -48,17 +48,17 @@ export function AuthGate({ onOpenSearch }: { onOpenSearch: () => void }) {
               <circle cx="120" cy="120" r="40" stroke="currentColor" strokeWidth="1" strokeDasharray="2 4" />
             </svg>
 
-            <div className="relative z-10 flex flex-col gap-3 sm:gap-4">
+            <div className="relative z-10 flex flex-col gap-2.5 sm:gap-4">
               <div className="inline-flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.12em] sm:tracking-[0.2em] text-amber-300 whitespace-nowrap">
                 <span className="material-symbols-rounded text-[16px] sm:text-[17px]" aria-hidden="true">
                   school
                 </span>
                 <span>HSC Academic Command Center</span>
               </div>
-              <h2 className="text-[28px] sm:text-[36px] font-extrabold tracking-tight leading-[1.12]">
+              <h2 className="text-[24px] sm:text-[32px] lg:text-[36px] font-extrabold tracking-tight leading-[1.12]">
                 Track every chapter, weekly mark, exam, and revision.
               </h2>
-              <p className="text-sm text-slate-300 leading-relaxed max-w-md">
+              <p className="text-[13px] sm:text-sm text-slate-300 leading-relaxed max-w-md">
                 Every student gets a private, cloud-synced workspace built on all 13 official NCTB HSC papers with Saturday-locked weekly assessments and conflict-free revision scheduling.
               </p>
             </div>
@@ -84,8 +84,8 @@ export function AuthGate({ onOpenSearch }: { onOpenSearch: () => void }) {
           </div>
 
           {/* Right sign-in panel */}
-          <div className="md:col-span-5 bg-m3-surface p-6 sm:p-10 flex flex-col justify-center gap-6 sm:gap-8">
-            <div className="flex flex-col gap-3">
+          <div className="md:col-span-6 lg:col-span-5 bg-m3-surface p-5 sm:p-7 lg:p-10 flex flex-col justify-center gap-5 sm:gap-7">
+            <div className="flex flex-col gap-2 sm:gap-3">
               <h3 className="text-xl font-extrabold tracking-tight text-m3-onSurface">
                 Sign in to your workspace
               </h3>
@@ -94,12 +94,12 @@ export function AuthGate({ onOpenSearch }: { onOpenSearch: () => void }) {
               </p>
             </div>
 
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-3 sm:gap-4">
               <button
                 type="button"
                 onClick={handleSignIn}
                 disabled={signingIn}
-                className="w-full inline-flex items-center justify-center gap-3 px-5 py-3.5 rounded-xl bg-m3-onSurface hover:bg-slate-800 disabled:opacity-65 text-white text-sm font-bold shadow-sm transition cursor-pointer"
+                className="cta-press w-full min-h-[46px] inline-flex items-center justify-center gap-2.5 sm:gap-3 px-4 sm:px-5 py-3 rounded-xl bg-m3-onSurface hover:bg-slate-800 disabled:opacity-65 text-white text-sm font-bold shadow-sm transition cursor-pointer whitespace-nowrap"
               >
                 <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -125,7 +125,7 @@ export function AuthGate({ onOpenSearch }: { onOpenSearch: () => void }) {
               <button
                 type="button"
                 onClick={onOpenSearch}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-m3-bg hover:bg-slate-200/70 border border-m3-outline text-m3-onSurface text-sm font-bold transition cursor-pointer"
+                className="cta-press w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3 rounded-xl bg-m3-bg hover:bg-slate-200/70 border border-m3-outline text-m3-onSurface text-sm font-bold transition cursor-pointer whitespace-nowrap"
               >
                 <span className="material-symbols-rounded text-[19px] text-m3-primary" aria-hidden="true">
                   person_search
