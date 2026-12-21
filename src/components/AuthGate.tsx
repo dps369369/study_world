@@ -4,7 +4,7 @@ import { UNIVERSAL_ACADEMIC_DATA } from '../data/universalData';
 import { computeRemainingDays, formatFullAdmissionDate } from '../utils/calculations';
 
 export function AuthGate({ onOpenSearch }: { onOpenSearch: () => void }) {
-  const { signInWithGoogle, authError } = useAuth();
+  const { signInWithGoogle, signInWithGoogleRedirect, authError, authErrorDetails } = useAuth();
   const [signingIn, setSigningIn] = useState(false);
 
   const hscDays = computeRemainingDays(UNIVERSAL_ACADEMIC_DATA.hscBoardExam.targetDate);
@@ -136,9 +136,36 @@ export function AuthGate({ onOpenSearch }: { onOpenSearch: () => void }) {
               {authError && (
                 <div
                   role="alert"
-                  className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700"
+                  className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700 flex flex-col gap-2"
                 >
-                  {authError}
+                  <span>{authError}</span>
+                  {authErrorDetails?.canTryRedirect && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void signInWithGoogleRedirect();
+                      }}
+                      className="cta-press self-start inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-[11px] font-bold transition cursor-pointer"
+                    >
+                      <span className="material-symbols-rounded text-[15px]" aria-hidden="true">
+                        login
+                      </span>
+                      <span>Try redirect sign-in</span>
+                    </button>
+                  )}
+                  {authErrorDetails?.suggestOpenNewTab && typeof window !== 'undefined' && (
+                    <a
+                      href={window.location.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="cta-press self-start inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-[11px] font-bold transition cursor-pointer"
+                    >
+                      <span className="material-symbols-rounded text-[15px]" aria-hidden="true">
+                        open_in_new
+                      </span>
+                      <span>Open in new tab</span>
+                    </a>
+                  )}
                 </div>
               )}
 

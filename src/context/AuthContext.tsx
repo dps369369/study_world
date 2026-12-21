@@ -1,7 +1,9 @@
 import {
   type User,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
 } from 'firebase/auth';
 import {
@@ -20,6 +22,12 @@ import {
 } from '../services/studyWorldStore';
 import type { StudentWorkspaceData } from '../types/studyWorld';
 import {
+  type GoogleSignInErrorResult,
+  describeGoogleSignInError,
+  isRunningInIframe,
+  shouldFallbackToRedirect,
+} from '../utils/authErrors';
+import {
   buildPublicProfileSnapshot,
   getPublicProfileDigest,
 } from '../utils/publicProfile';
@@ -31,7 +39,9 @@ interface AuthContextValue {
   workspace: StudentWorkspaceData | null;
   setWorkspace: React.Dispatch<React.SetStateAction<StudentWorkspaceData | null>>;
   authError: string | null;
+  authErrorDetails: GoogleSignInErrorResult | null;
   signInWithGoogle: () => Promise<void>;
+  signInWithGoogleRedirect: () => Promise<void>;
   signOutUser: () => Promise<void>;
 }
 
@@ -43,12 +53,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspace, setWorkspace] = useState<StudentWorkspaceData | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorDetails, setAuthErrorDetails] = useState<GoogleSignInErrorResult | null>(null);
   const lastPublicDigestRef = useRef<string | null>(null);
+  const popupInFlightRef = useRef(false);
+
+  // Complete any pending redirect sign-in flow and surface redirect errors clearly
+  useEffect(() => {
+    void getRedirectResult(auth).catch((err: unknown) => {
+      console.error('Google redirect sign-in error:', err);
+      const details = describeGoogleSignInError(err, {
+        hostname: window.location.hostname,
+        isInIframe: isRunningInIframe(),
+      });
+      if (!details.silent) {
+        setAuthError(details.message);
+        setAuthErrorDetails(details);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
-      setAuthError(null);
+      if (nextUser) {
+        setAuthError(null);
+        setAuthErrorDetails(null);
+      }
       if (!nextUser) {
         setWorkspace(null);
         lastPublicDigestRef.current = null;
@@ -102,27 +132,76 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [workspace, user]);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogleRedirect = useCallback(async () => {
     setAuthError(null);
+    setAuthErrorDetails(null);
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err: unknown) {
+      console.error('Google redirect sign-in failed:', err);
+      const details = describeGoogleSignInError(err, {
+        hostname: window.location.hostname,
+        isInIframe: isRunningInIframe(),
+      });
+      if (!details.silent) {
+        setAuthError(details.message);
+        setAuthErrorDetails({ ...details, canTryRedirect: false });
+      }
+    }
+  }, []);
+
+  const signInWithGoogle = useCallback(async () => {
+    if (popupInFlightRef.current) return;
+    popupInFlightRef.current = true;
+    setAuthError(null);
+    setAuthErrorDetails(null);
+
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err: unknown) {
-      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        return;
+      console.error('Google Sign-In error:', err);
+      const inIframe = isRunningInIframe();
+      const details = describeGoogleSignInError(err, {
+        hostname: window.location.hostname,
+        isInIframe: inIframe,
+      });
+      if (details.silent) return;
+
+      if (shouldFallbackToRedirect(details.code, inIframe)) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr: unknown) {
+          console.error('Google redirect fallback failed:', redirectErr);
+          const redirectDetails = describeGoogleSignInError(redirectErr, {
+            hostname: window.location.hostname,
+            isInIframe: inIframe,
+          });
+          if (!redirectDetails.silent) {
+            setAuthError(redirectDetails.message);
+            setAuthErrorDetails({ ...redirectDetails, canTryRedirect: false });
+          }
+          return;
+        }
       }
-      setAuthError('Google Sign-In failed. Please allow popups and try again.');
+
+      setAuthError(details.message);
+      setAuthErrorDetails(details);
+    } finally {
+      popupInFlightRef.current = false;
     }
   }, []);
 
   const signOutUser = useCallback(async () => {
     setAuthError(null);
+    setAuthErrorDetails(null);
     try {
       await signOut(auth);
       setWorkspace(null);
     } catch (err) {
       console.error('Sign-out failed:', err);
       setAuthError('Unable to sign out right now. Please try again.');
+      setAuthErrorDetails(null);
     }
   }, []);
 
@@ -135,7 +214,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         workspace,
         setWorkspace,
         authError,
+        authErrorDetails,
         signInWithGoogle,
+        signInWithGoogleRedirect,
         signOutUser,
       }}
     >
