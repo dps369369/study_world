@@ -102,11 +102,13 @@ function CollegeSyllabusPicker({
 export function ExamsPage({
   workspace,
   onUpdateWorkspace,
+  onSyncPublicProfile,
   initialView = 'overview',
   navToken = 0,
 }: {
   workspace: StudentWorkspaceData;
   onUpdateWorkspace: React.Dispatch<React.SetStateAction<StudentWorkspaceData | null>>;
+  onSyncPublicProfile?: (nextWorkspace?: StudentWorkspaceData) => Promise<boolean>;
   initialView?: ExamsViewMode;
   navToken?: number;
 }) {
@@ -135,6 +137,26 @@ export function ExamsPage({
   const draftProofInputRef = useRef<HTMLInputElement | null>(null);
   const attachProofInputRef = useRef<HTMLInputElement | null>(null);
   const pendingAttachRecordRef = useRef<AdmissionExamScore | null>(null);
+  const workspaceRef = useRef(workspace);
+
+  useEffect(() => {
+    workspaceRef.current = workspace;
+  }, [workspace]);
+
+  const commitWorkspaceUpdate = (
+    updater: (prev: StudentWorkspaceData) => StudentWorkspaceData
+  ): StudentWorkspaceData => {
+    const next = updater(workspaceRef.current);
+    workspaceRef.current = next;
+    onUpdateWorkspace(next);
+    return next;
+  };
+
+  const flushPublicProfile = (nextWorkspace: StudentWorkspaceData) => {
+    if (onSyncPublicProfile && nextWorkspace.handle) {
+      void onSyncPublicProfile(nextWorkspace);
+    }
+  };
 
   const sortedSchedule = [...workspace.exams.collegeSchedule].sort((a, b) =>
     a.date.localeCompare(b.date)
@@ -207,16 +229,13 @@ export function ExamsPage({
       syllabusChapterIds: draftChapterIds.slice(0, 200),
     };
 
-    onUpdateWorkspace((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        exams: {
-          ...prev.exams,
-          collegeSchedule: [...prev.exams.collegeSchedule, newExam],
-        },
-      };
-    });
+    const nextWorkspace = commitWorkspaceUpdate((prev) => ({
+      ...prev,
+      exams: {
+        ...prev.exams,
+        collegeSchedule: [...prev.exams.collegeSchedule, newExam],
+      },
+    }));
 
     setCollegeExamName('');
     setDraftChapterIds([]);
@@ -224,6 +243,7 @@ export function ExamsPage({
 
     try {
       await persistCollegeExam(workspace.userId, newExam, true);
+      flushPublicProfile(nextWorkspace);
     } catch (err) {
       console.error(err);
       setErrorMsg('Could not save college exam. Please retry.');
@@ -252,22 +272,20 @@ export function ExamsPage({
       syllabusChapterIds: editingSyllabusDraft.slice(0, 200),
     };
 
-    onUpdateWorkspace((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        exams: {
-          ...prev.exams,
-          collegeSchedule: prev.exams.collegeSchedule.map((ex) =>
-            ex.examId === exam.examId ? updated : ex
-          ),
-        },
-      };
-    });
+    const nextWorkspace = commitWorkspaceUpdate((prev) => ({
+      ...prev,
+      exams: {
+        ...prev.exams,
+        collegeSchedule: prev.exams.collegeSchedule.map((ex) =>
+          ex.examId === exam.examId ? updated : ex
+        ),
+      },
+    }));
     setEditingSyllabusExamId(null);
 
     try {
       await persistCollegeExam(workspace.userId, updated, false);
+      flushPublicProfile(nextWorkspace);
     } catch (err) {
       console.error(err);
       setErrorMsg('Could not save college exam changes. Please retry.');
@@ -276,18 +294,16 @@ export function ExamsPage({
 
   const handleDeleteCollegeExam = async (examId: string) => {
     setErrorMsg(null);
-    onUpdateWorkspace((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        exams: {
-          ...prev.exams,
-          collegeSchedule: prev.exams.collegeSchedule.filter((ex) => ex.examId !== examId),
-        },
-      };
-    });
+    const nextWorkspace = commitWorkspaceUpdate((prev) => ({
+      ...prev,
+      exams: {
+        ...prev.exams,
+        collegeSchedule: prev.exams.collegeSchedule.filter((ex) => ex.examId !== examId),
+      },
+    }));
     try {
       await persistDeleteCollegeExam(workspace.userId, examId);
+      flushPublicProfile(nextWorkspace);
     } catch (err) {
       console.error(err);
       setErrorMsg('Could not delete exam. Please retry.');
@@ -300,21 +316,19 @@ export function ExamsPage({
     if (!admDateDraft) return;
     const maxMarks = workspace.exams[trackId].maxMarks;
 
-    onUpdateWorkspace((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        exams: {
-          ...prev.exams,
-          [trackId]: { ...prev.exams[trackId], nextExamDate: admDateDraft },
-        },
-      };
-    });
+    const nextWorkspace = commitWorkspaceUpdate((prev) => ({
+      ...prev,
+      exams: {
+        ...prev.exams,
+        [trackId]: { ...prev.exams[trackId], nextExamDate: admDateDraft },
+      },
+    }));
     setIsEditingDate(false);
     setFeedback(`Updated next mock exam date to ${formatFullAdmissionDate(admDateDraft)}.`);
 
     try {
       await persistAdmissionNextDate(workspace.userId, trackId, admDateDraft, maxMarks);
+      flushPublicProfile(nextWorkspace);
     } catch (err) {
       console.error(err);
       setErrorMsg('Could not update mock exam date.');
@@ -362,19 +376,16 @@ export function ExamsPage({
     };
 
     setSavingRecord(true);
-    onUpdateWorkspace((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        exams: {
-          ...prev.exams,
-          [trackId]: {
-            ...prev.exams[trackId],
-            records: [...prev.exams[trackId].records, record],
-          },
+    const nextWorkspace = commitWorkspaceUpdate((prev) => ({
+      ...prev,
+      exams: {
+        ...prev.exams,
+        [trackId]: {
+          ...prev.exams[trackId],
+          records: [...prev.exams[trackId].records, record],
         },
-      };
-    });
+      },
+    }));
     setIsRecordingMark(false);
     setAdmRecordMarks('');
     setAdmDraftProof(null);
@@ -391,6 +402,7 @@ export function ExamsPage({
         proofToSave,
         Boolean(workspace.handle)
       );
+      flushPublicProfile(nextWorkspace);
     } catch (err) {
       console.error(err);
       setErrorMsg('Could not record mock exam score.');
@@ -417,21 +429,19 @@ export function ExamsPage({
         proofMimeType: prepared.mimeType,
         proofSizeBytes: prepared.sizeBytes,
       };
-      onUpdateWorkspace((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          exams: {
-            ...prev.exams,
-            [record.trackId]: {
-              ...prev.exams[record.trackId],
-              records: prev.exams[record.trackId].records.map((r) =>
-                r.recordId === record.recordId ? updatedRecord : r
-              ),
-            },
+      const nextWorkspace = commitWorkspaceUpdate((prev) => ({
+        ...prev,
+        exams: {
+          ...prev.exams,
+          [record.trackId]: {
+            ...prev.exams[record.trackId],
+            records: prev.exams[record.trackId].records.map((r) =>
+              r.recordId === record.recordId ? updatedRecord : r
+            ),
           },
-        };
-      });
+        },
+      }));
+      flushPublicProfile(nextWorkspace);
       if (viewerRecord?.recordId === record.recordId) {
         setViewerRecord(updatedRecord);
       }
@@ -455,43 +465,39 @@ export function ExamsPage({
       proofMimeType: null,
       proofSizeBytes: null,
     };
-    onUpdateWorkspace((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        exams: {
-          ...prev.exams,
-          [record.trackId]: {
-            ...prev.exams[record.trackId],
-            records: prev.exams[record.trackId].records.map((r) =>
-              r.recordId === record.recordId ? updatedRecord : r
-            ),
-          },
+    const nextWorkspace = commitWorkspaceUpdate((prev) => ({
+      ...prev,
+      exams: {
+        ...prev.exams,
+        [record.trackId]: {
+          ...prev.exams[record.trackId],
+          records: prev.exams[record.trackId].records.map((r) =>
+            r.recordId === record.recordId ? updatedRecord : r
+          ),
         },
-      };
-    });
+      },
+    }));
+    flushPublicProfile(nextWorkspace);
     setFeedback(`Removed proof for ${formatFullAdmissionDate(record.date)}.`);
   };
 
   const handleDeleteAdmissionRecord = async (record: AdmissionExamScore) => {
     setErrorMsg(null);
-    onUpdateWorkspace((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        exams: {
-          ...prev.exams,
-          [record.trackId]: {
-            ...prev.exams[record.trackId],
-            records: prev.exams[record.trackId].records.filter(
-              (r) => r.recordId !== record.recordId
-            ),
-          },
+    const nextWorkspace = commitWorkspaceUpdate((prev) => ({
+      ...prev,
+      exams: {
+        ...prev.exams,
+        [record.trackId]: {
+          ...prev.exams[record.trackId],
+          records: prev.exams[record.trackId].records.filter(
+            (r) => r.recordId !== record.recordId
+          ),
         },
-      };
-    });
+      },
+    }));
     try {
       await persistDeleteAdmissionRecord(workspace.userId, record.recordId);
+      flushPublicProfile(nextWorkspace);
       setFeedback(`Deleted mock exam record from ${formatFullAdmissionDate(record.date)}.`);
     } catch (err) {
       console.error(err);

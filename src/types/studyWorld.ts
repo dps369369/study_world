@@ -147,16 +147,6 @@ export interface AdmissionExamProofPayload {
   dataUrl: string;
 }
 
-export interface PublicAdmissionProofMeta {
-  recordId: string;
-  date: string;
-  marks: number;
-  hasProof: boolean;
-  proofName: string | null;
-  proofMimeType: AdmissionProofMimeType | null;
-  proofSizeBytes: number | null;
-}
-
 export interface AdmissionTrackData {
   trackId: AdmissionTrackId;
   nextExamDate: string | null;
@@ -246,13 +236,11 @@ export interface PublicStudentProfile {
   medicalAverageMarks: number | null;
   medicalExamCount: number;
   medicalRecentMarks: number[];
-  medicalRecords?: PublicAdmissionProofMeta[];
   duNextDate: string | null;
   duMaxMarks: number;
   duLatestMarks: number | null;
   duAverageMarks: number | null;
   duExamCount: number;
   duRecentMarks: number[];
-  duRecords?: PublicAdmissionProofMeta[];
   updatedAtIso?: string | null;
 }

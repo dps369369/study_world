@@ -22,7 +22,18 @@ import type { ExamsViewMode, PageId, StudentWorkspaceData } from './types/studyW
 import { extractProfileIdFromSearch } from './utils/publicProfile';
 
 function StudyWorldShell() {
-  const { user, authReady, workspaceLoading, workspace, setWorkspace, signInWithGoogle, signOutUser } = useAuth();
+  const {
+    user,
+    authReady,
+    workspaceLoading,
+    workspace,
+    setWorkspace,
+    publicProfileSyncError,
+    clearPublicProfileSyncError,
+    syncPublicProfileNow,
+    signInWithGoogle,
+    signOutUser,
+  } = useAuth();
   const [activePage, setActivePage] = useState<PageId>('home');
   const [initialExamsView, setInitialExamsView] = useState<ExamsViewMode>('overview');
   const [examsNavToken, setExamsNavToken] = useState(0);
@@ -191,6 +202,38 @@ function StudyWorldShell() {
           />
         )}
 
+        {!isDemoActive && publicProfileSyncError && (
+          <div
+            role="alert"
+            className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex items-center justify-between gap-3 flex-wrap text-xs sm:text-sm text-amber-900"
+          >
+            <span className="inline-flex items-center gap-2 font-semibold">
+              <span className="material-symbols-rounded text-[18px] text-amber-600 shrink-0" aria-hidden="true">
+                sync_problem
+              </span>
+              <span>{publicProfileSyncError}</span>
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  void syncPublicProfileNow();
+                }}
+                className="px-3 py-1.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold transition cursor-pointer"
+              >
+                Retry Sync
+              </button>
+              <button
+                type="button"
+                onClick={clearPublicProfileSyncError}
+                className="px-2.5 py-1.5 rounded-xl text-amber-800 hover:bg-amber-100 text-xs font-bold transition cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         {activePage === 'home' && (
           <HomePage workspace={activeWorkspace} onOpenExamView={handleOpenExamView} />
         )}
@@ -208,6 +251,7 @@ function StudyWorldShell() {
           <ExamsPage
             workspace={activeWorkspace}
             onUpdateWorkspace={updateActiveWorkspace}
+            onSyncPublicProfile={isDemoActive ? undefined : syncPublicProfileNow}
             initialView={initialExamsView}
             navToken={examsNavToken}
           />

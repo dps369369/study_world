@@ -7,13 +7,10 @@ import {
   persistUpdateStudentProfile,
 } from '../services/studyWorldStore';
 import type {
-  PublicAdmissionProofMeta,
   PublicStudentProfile,
   StudentWorkspaceData,
 } from '../types/studyWorld';
-import { formatProofSize } from '../utils/admissionProof';
 import { compressAvatarFile } from '../utils/avatar';
-import { AdmissionProofModal } from './AdmissionProofModal';
 import {
   buildSmoothLinePath,
   formatFullAdmissionDate,
@@ -126,13 +123,9 @@ export function StudentSearchModal({
 
   const [selectedProfile, setSelectedProfile] = useState<PublicStudentProfile | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [refreshingProfile, setRefreshingProfile] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [proofViewerTarget, setProofViewerTarget] = useState<{
-    trackLabel: string;
-    maxMarks: number;
-    record: PublicAdmissionProofMeta;
-  } | null>(null);
   const [activeTab, setActiveTab] = useState<'progress' | 'potential' | 'exams'>('progress');
 
   // Own-profile editor state
@@ -246,6 +239,31 @@ export function StudentSearchModal({
       setSearchOutcome('error');
     } finally {
       setSearchingHandle(false);
+    }
+  };
+
+  const handleRefreshProfile = async () => {
+    if (!selectedProfile || refreshingProfile) return;
+    if (isOwnProfile && workspace) {
+      setSelectedProfile(buildPublicProfileSnapshot(workspace));
+      return;
+    }
+    setRefreshingProfile(true);
+    setDetailError(null);
+    try {
+      const fresh = selectedProfile.handle
+        ? await fetchPublicProfileByHandle(selectedProfile.handle)
+        : null;
+      if (fresh && fresh.status === 'found') {
+        setSelectedProfile(fresh.profile);
+      } else {
+        const byId = await fetchPublicProfileById(selectedProfile.userId);
+        if (byId) setSelectedProfile(byId);
+      }
+    } catch {
+      setDetailError('Could not refresh this profile right now.');
+    } finally {
+      setRefreshingProfile(false);
     }
   };
 
@@ -581,6 +599,21 @@ export function StudentSearchModal({
                         <span>{editingProfile ? 'Close Editor' : 'Edit Profile'}</span>
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => void handleRefreshProfile()}
+                      disabled={refreshingProfile}
+                      aria-label="Refresh student profile"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/12 hover:bg-white/20 disabled:opacity-60 border border-white/15 text-xs font-bold text-white transition cursor-pointer"
+                    >
+                      <span
+                        className={`material-symbols-rounded text-[16px] ${refreshingProfile ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      >
+                        refresh
+                      </span>
+                      <span className="hidden sm:inline">{refreshingProfile ? 'Refreshing...' : 'Refresh'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() =>
@@ -1021,59 +1054,6 @@ export function StudentSearchModal({
                         maxMarks={selectedProfile.medicalMaxMarks}
                         stroke="#059669"
                       />
-                      {selectedProfile.medicalRecords && selectedProfile.medicalRecords.length > 0 && (
-                        <details className="mt-2 pt-2 border-t border-m3-outline/70 group">
-                          <summary className="text-[11px] font-bold text-m3-onSurfaceVariant hover:text-m3-onSurface flex items-center justify-between cursor-pointer list-none select-none py-1">
-                            <span>
-                              Exam details ({selectedProfile.medicalRecords.length}
-                              {selectedProfile.medicalRecords.some((r) => r.hasProof)
-                                ? ` · ${selectedProfile.medicalRecords.filter((r) => r.hasProof).length} proof`
-                                : ''}
-                              )
-                            </span>
-                            <span className="material-symbols-rounded text-[16px] transition-transform group-open:rotate-180" aria-hidden="true">
-                              expand_more
-                            </span>
-                          </summary>
-                          <div className="mt-2 flex flex-col divide-y divide-m3-outline/60">
-                            {[...selectedProfile.medicalRecords].reverse().map((rec) => (
-                              <div
-                                key={rec.recordId}
-                                className="py-2 flex items-center justify-between gap-2 text-xs"
-                              >
-                                <div className="min-w-0">
-                                  <span className="font-bold text-m3-onSurface tabular-nums">
-                                    {rec.marks}/{selectedProfile.medicalMaxMarks}
-                                  </span>
-                                  <span className="text-m3-onSurfaceVariant ml-2">
-                                    {formatShortAdmissionDate(rec.date)}
-                                  </span>
-                                </div>
-                                {rec.hasProof ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setProofViewerTarget({
-                                        trackLabel: 'Medical Admission',
-                                        maxMarks: selectedProfile.medicalMaxMarks,
-                                        record: rec,
-                                      })
-                                    }
-                                    className="cta-press inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold cursor-pointer shrink-0"
-                                  >
-                                    <span className="material-symbols-rounded text-[13px]" aria-hidden="true">
-                                      {rec.proofMimeType === 'application/pdf' ? 'picture_as_pdf' : 'image'}
-                                    </span>
-                                    <span>View Proof</span>
-                                  </button>
-                                ) : (
-                                  <span className="text-[11px] text-slate-400">—</span>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </details>
-                      )}
                     </div>
 
                     {/* Dhaka University Track */}
@@ -1121,59 +1101,6 @@ export function StudentSearchModal({
                         maxMarks={selectedProfile.duMaxMarks}
                         stroke="#1D4ED8"
                       />
-                      {selectedProfile.duRecords && selectedProfile.duRecords.length > 0 && (
-                        <details className="mt-2 pt-2 border-t border-m3-outline/70 group">
-                          <summary className="text-[11px] font-bold text-m3-onSurfaceVariant hover:text-m3-onSurface flex items-center justify-between cursor-pointer list-none select-none py-1">
-                            <span>
-                              Exam details ({selectedProfile.duRecords.length}
-                              {selectedProfile.duRecords.some((r) => r.hasProof)
-                                ? ` · ${selectedProfile.duRecords.filter((r) => r.hasProof).length} proof`
-                                : ''}
-                              )
-                            </span>
-                            <span className="material-symbols-rounded text-[16px] transition-transform group-open:rotate-180" aria-hidden="true">
-                              expand_more
-                            </span>
-                          </summary>
-                          <div className="mt-2 flex flex-col divide-y divide-m3-outline/60">
-                            {[...selectedProfile.duRecords].reverse().map((rec) => (
-                              <div
-                                key={rec.recordId}
-                                className="py-2 flex items-center justify-between gap-2 text-xs"
-                              >
-                                <div className="min-w-0">
-                                  <span className="font-bold text-m3-onSurface tabular-nums">
-                                    {rec.marks}/{selectedProfile.duMaxMarks}
-                                  </span>
-                                  <span className="text-m3-onSurfaceVariant ml-2">
-                                    {formatShortAdmissionDate(rec.date)}
-                                  </span>
-                                </div>
-                                {rec.hasProof ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setProofViewerTarget({
-                                        trackLabel: 'Dhaka University',
-                                        maxMarks: selectedProfile.duMaxMarks,
-                                        record: rec,
-                                      })
-                                    }
-                                    className="cta-press inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold cursor-pointer shrink-0"
-                                  >
-                                    <span className="material-symbols-rounded text-[13px]" aria-hidden="true">
-                                      {rec.proofMimeType === 'application/pdf' ? 'picture_as_pdf' : 'image'}
-                                    </span>
-                                    <span>View Proof</span>
-                                  </button>
-                                ) : (
-                                  <span className="text-[11px] text-slate-400">—</span>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </details>
-                      )}
                     </div>
                   </div>
 
@@ -1324,29 +1251,6 @@ export function StudentSearchModal({
           )}
         </div>
       </div>
-
-      <AdmissionProofModal
-        isOpen={Boolean(proofViewerTarget && selectedProfile)}
-        ownerUserId={selectedProfile?.userId ?? null}
-        recordId={proofViewerTarget?.record.recordId ?? null}
-        scope="public"
-        title={
-          proofViewerTarget
-            ? `${proofViewerTarget.trackLabel} · ${proofViewerTarget.record.marks}/${proofViewerTarget.maxMarks}`
-            : ''
-        }
-        subtitle={
-          proofViewerTarget
-            ? `${formatFullAdmissionDate(proofViewerTarget.record.date)}${
-                proofViewerTarget.record.proofSizeBytes
-                  ? ` · ${formatProofSize(proofViewerTarget.record.proofSizeBytes)}`
-                  : ''
-              }`
-            : ''
-        }
-        canManage={false}
-        onClose={() => setProofViewerTarget(null)}
-      />
     </div>
   );
 }

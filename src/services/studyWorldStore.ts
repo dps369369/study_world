@@ -32,7 +32,6 @@ import type {
   PotentialMarkBreakdown,
   PotentialMarkHistoryEntry,
   PotentialMarkPaperRecord,
-  PublicAdmissionProofMeta,
   PublicStudentProfile,
   RevisionItemRecord,
   RevisionStatus,
@@ -1023,7 +1022,6 @@ function mapDocToPublicProfile(raw: Record<string, unknown>): PublicStudentProfi
     medicalRecentMarks: Array.isArray(raw.medicalRecentMarks)
       ? raw.medicalRecentMarks.filter((n): n is number => typeof n === 'number')
       : [],
-    medicalRecords: mapPublicAdmissionRecords(raw.medicalRecords),
     duNextDate: typeof raw.duNextDate === 'string' ? raw.duNextDate : null,
     duMaxMarks: typeof raw.duMaxMarks === 'number' ? raw.duMaxMarks : 60,
     duLatestMarks: typeof raw.duLatestMarks === 'number' ? raw.duLatestMarks : null,
@@ -1032,113 +1030,7 @@ function mapDocToPublicProfile(raw: Record<string, unknown>): PublicStudentProfi
     duRecentMarks: Array.isArray(raw.duRecentMarks)
       ? raw.duRecentMarks.filter((n): n is number => typeof n === 'number')
       : [],
-    duRecords: mapPublicAdmissionRecords(raw.duRecords),
     updatedAtIso,
-  };
-}
-
-function mapPublicAdmissionRecords(rawList: unknown): PublicAdmissionProofMeta[] {
-  if (!Array.isArray(rawList)) return [];
-  const out: PublicAdmissionProofMeta[] = [];
-  for (const item of rawList) {
-    if (!item || typeof item !== 'object') continue;
-    const r = item as Record<string, unknown>;
-    if (typeof r.recordId !== 'string' || typeof r.date !== 'string' || typeof r.marks !== 'number') {
-      continue;
-    }
-    const hasProof = Boolean(r.hasProof);
-    out.push({
-      recordId: r.recordId,
-      date: r.date,
-      marks: r.marks,
-      hasProof,
-      proofName: hasProof && typeof r.proofName === 'string' ? r.proofName : null,
-      proofMimeType:
-        hasProof && typeof r.proofMimeType === 'string' && isAllowedProofMimeType(r.proofMimeType)
-          ? (r.proofMimeType as AdmissionProofMimeType)
-          : null,
-      proofSizeBytes:
-        hasProof && typeof r.proofSizeBytes === 'number' && r.proofSizeBytes > 0
-          ? r.proofSizeBytes
-          : null,
-    });
-  }
-  return out;
-}
-
-function diagnosePublicProfilePayload(
-  snapshot: PublicStudentProfile,
-  existingHandle: string | null,
-  existingUserId: string | null,
-  isExisting: boolean
-): Record<string, unknown> {
-  const keys = Object.keys(snapshot);
-  const firstSub = snapshot.subjects[0];
-  const firstCol = snapshot.collegeExams[0];
-  const firstMed = snapshot.medicalRecords?.[0];
-  const firstDu = snapshot.duRecords?.[0];
-  return {
-    isExisting,
-    uidMatchesAuth: auth.currentUser?.uid === snapshot.userId,
-    emailVerified: auth.currentUser?.emailVerified ?? null,
-    existingUidMatches: !isExisting || existingUserId === snapshot.userId,
-    existingHandleMatches: !isExisting || existingHandle === snapshot.handle,
-    handleValid: Boolean(snapshot.handle && isValidHandle(snapshot.handle)),
-    keyCount: keys.length,
-    displayNameLen: snapshot.displayName.length,
-    searchNameLen: snapshot.searchName.length,
-    photoURLType: snapshot.photoURL === null ? 'null' : snapshot.photoURL.startsWith('data:') ? 'data' : 'url',
-    photoURLLen: snapshot.photoURL ? snapshot.photoURL.length : 0,
-    hsc: [snapshot.hscCompletedChapters, snapshot.hscTotalChapters, snapshot.hscPercent],
-    college: [
-      snapshot.collegeSyllabusName ? snapshot.collegeSyllabusName.length : null,
-      snapshot.collegeSyllabusCompleted,
-      snapshot.collegeSyllabusTotal,
-      snapshot.collegeSyllabusPercent,
-    ],
-    potential: [
-      snapshot.potentialTotal,
-      snapshot.potentialMaxTotal,
-      snapshot.potentialAssessedCount,
-      snapshot.potentialGrade.length,
-      snapshot.potentialGpa.length,
-    ],
-    subjectsLen: snapshot.subjects.length,
-    subject0Keys: firstSub ? Object.keys(firstSub) : [],
-    subject0Types: firstSub
-      ? [
-          typeof firstSub.completed,
-          Number.isInteger(firstSub.completed),
-          typeof firstSub.total,
-          Number.isInteger(firstSub.total),
-          typeof firstSub.percent,
-          Number.isInteger(firstSub.percent),
-        ]
-      : [],
-    collegeExamsLen: snapshot.collegeExams.length,
-    collegeExam0: firstCol ? { date: firstCol.date, nameLen: firstCol.name.length, ints: [Number.isInteger(firstCol.completed), Number.isInteger(firstCol.total), Number.isInteger(firstCol.percent)] } : null,
-    medical: [
-      snapshot.medicalNextDate,
-      snapshot.medicalMaxMarks,
-      Number.isInteger(snapshot.medicalMaxMarks),
-      snapshot.medicalLatestMarks,
-      snapshot.medicalAverageMarks,
-      snapshot.medicalExamCount,
-      snapshot.medicalRecentMarks.length,
-      snapshot.medicalRecords?.length ?? 0,
-    ],
-    medicalRecord0: firstMed ? { keys: Object.keys(firstMed), idOk: SAFE_ID_PATTERN.test(firstMed.recordId), date: firstMed.date, marks: firstMed.marks, hasProof: firstMed.hasProof, mime: firstMed.proofMimeType, size: firstMed.proofSizeBytes, nameLen: firstMed.proofName?.length ?? null } : null,
-    du: [
-      snapshot.duNextDate,
-      snapshot.duMaxMarks,
-      Number.isInteger(snapshot.duMaxMarks),
-      snapshot.duLatestMarks,
-      snapshot.duAverageMarks,
-      snapshot.duExamCount,
-      snapshot.duRecentMarks.length,
-      snapshot.duRecords?.length ?? 0,
-    ],
-    duRecord0: firstDu ? { keys: Object.keys(firstDu), idOk: SAFE_ID_PATTERN.test(firstDu.recordId), date: firstDu.date, marks: firstDu.marks, hasProof: firstDu.hasProof, mime: firstDu.proofMimeType, size: firstDu.proofSizeBytes, nameLen: firstDu.proofName?.length ?? null } : null,
   };
 }
 
@@ -1155,19 +1047,13 @@ export async function persistPublicProfile(workspace: StudentWorkspaceData): Pro
   const path = `publicProfiles/${snapshot.userId}`;
   const publicRef = doc(db, 'publicProfiles', snapshot.userId);
   let operation: OperationType = OperationType.WRITE;
-  let isExisting = false;
-  let existingHandle: string | null = null;
-  let existingUserId: string | null = null;
   try {
     const existingSnap = await getDoc(publicRef);
-    isExisting = existingSnap.exists();
+    const isExisting = existingSnap.exists();
     operation = isExisting ? OperationType.UPDATE : OperationType.CREATE;
     let handleAlreadyVerifiedOnDoc = false;
     if (isExisting) {
-      const rawExisting = existingSnap.data() as Record<string, unknown>;
-      existingHandle = typeof rawExisting.handle === 'string' ? rawExisting.handle : null;
-      existingUserId = typeof rawExisting.userId === 'string' ? rawExisting.userId : null;
-      const existingData = mapDocToPublicProfile(rawExisting);
+      const existingData = mapDocToPublicProfile(existingSnap.data() as Record<string, unknown>);
       if (existingData.handle === snapshot.handle) {
         if (getPublicProfileDigest(existingData) === getPublicProfileDigest(snapshot)) {
           return;
@@ -1177,7 +1063,6 @@ export async function persistPublicProfile(workspace: StudentWorkspaceData): Pro
     }
 
     if (!handleAlreadyVerifiedOnDoc) {
-      // Avoid spurious permission errors if a sync fires with a stale/unreserved handle
       const handleSnap = await getDoc(doc(db, 'handles', snapshot.handle));
       if (!handleSnap.exists()) {
         console.warn(`Skipping public profile sync: handle @${snapshot.handle} is not reserved yet.`);
@@ -1192,15 +1077,43 @@ export async function persistPublicProfile(workspace: StudentWorkspaceData): Pro
       }
     }
 
-    await setDoc(publicRef, {
-      ...snapshot,
+    const payload = {
+      userId: snapshot.userId,
+      handle: snapshot.handle,
+      displayName: snapshot.displayName,
+      searchName: snapshot.searchName,
+      photoURL: snapshot.photoURL,
+      hscCompletedChapters: snapshot.hscCompletedChapters,
+      hscTotalChapters: snapshot.hscTotalChapters,
+      hscPercent: snapshot.hscPercent,
+      collegeSyllabusName: snapshot.collegeSyllabusName,
+      collegeSyllabusCompleted: snapshot.collegeSyllabusCompleted,
+      collegeSyllabusTotal: snapshot.collegeSyllabusTotal,
+      collegeSyllabusPercent: snapshot.collegeSyllabusPercent,
+      potentialTotal: snapshot.potentialTotal,
+      potentialMaxTotal: snapshot.potentialMaxTotal,
+      potentialAssessedCount: snapshot.potentialAssessedCount,
+      potentialGrade: snapshot.potentialGrade,
+      potentialGpa: snapshot.potentialGpa,
+      subjects: snapshot.subjects,
+      collegeExams: snapshot.collegeExams,
+      medicalNextDate: snapshot.medicalNextDate,
+      medicalMaxMarks: snapshot.medicalMaxMarks,
+      medicalLatestMarks: snapshot.medicalLatestMarks,
+      medicalAverageMarks: snapshot.medicalAverageMarks,
+      medicalExamCount: snapshot.medicalExamCount,
+      medicalRecentMarks: snapshot.medicalRecentMarks,
+      duNextDate: snapshot.duNextDate,
+      duMaxMarks: snapshot.duMaxMarks,
+      duLatestMarks: snapshot.duLatestMarks,
+      duAverageMarks: snapshot.duAverageMarks,
+      duExamCount: snapshot.duExamCount,
+      duRecentMarks: snapshot.duRecentMarks,
       updatedAt: serverTimestamp(),
-    });
+    };
+
+    await setDoc(publicRef, payload);
   } catch (error) {
-    console.error(
-      'Public profile rule diagnostics:',
-      JSON.stringify(diagnosePublicProfilePayload(snapshot, existingHandle, existingUserId, isExisting))
-    );
     handleFirestoreError(error, operation, path);
   }
 }

@@ -42,6 +42,8 @@ test('buildPublicProfileSnapshot excludes PII, includes handle, and preserves nu
 
   const snap = buildPublicProfileSnapshot(ws);
   assert.equal('email' in snap, false);
+  assert.equal('medicalRecords' in snap, false);
+  assert.equal('duRecords' in snap, false);
   assert.equal(snap.handle, 'amina_07');
   assert.equal(snap.displayName, 'Amina Rahman');
   assert.equal(snap.searchName, 'amina rahman');
@@ -142,20 +144,11 @@ test('getPublicProfileDigest is independent of nested map key order', () => {
       total: s.total,
       completed: s.completed,
     })),
-    medicalRecords: (snapA.medicalRecords ?? []).map((r) => ({
-      proofSizeBytes: r.proofSizeBytes,
-      recordId: r.recordId,
-      proofName: r.proofName,
-      proofMimeType: r.proofMimeType,
-      marks: r.marks,
-      hasProof: r.hasProof,
-      date: r.date,
-    })),
   };
   assert.equal(getPublicProfileDigest(snapA), getPublicProfileDigest(snapB));
 });
 
-test('buildPublicProfileSnapshot sanitizes invalid dates, IDs, and blank proofName for firestore.rules', () => {
+test('buildPublicProfileSnapshot sanitizes invalid dates and blank names for publicProfiles', () => {
   const ws = createNewStudentEmptyData({ userId: 'u1', displayName: '   ', email: 's@x.com' });
   ws.handle = 'valid_user_1';
   ws.exams.collegeSchedule = [
@@ -163,28 +156,16 @@ test('buildPublicProfileSnapshot sanitizes invalid dates, IDs, and blank proofNa
     { examId: 'ok', name: '   ', date: '2027-03-01', syllabusChapterIds: ['physics-1st-ch-01'] },
   ];
   ws.exams.medical.records = [
-    { recordId: 'bad id!', trackId: 'medical', date: '2026-12-01', marks: 55 },
-    {
-      recordId: 'good-id_1',
-      trackId: 'medical',
-      date: '2026-12-05',
-      marks: 999,
-      hasProof: true,
-      proofName: '   ',
-      proofMimeType: 'image/png',
-      proofSizeBytes: 0,
-    },
+    { recordId: 'm-1', trackId: 'medical', date: '2026-12-01', marks: 55 },
+    { recordId: 'm-2', trackId: 'medical', date: '2026-12-05', marks: 999 },
   ];
   const snap = buildPublicProfileSnapshot(ws);
   assert.equal(snap.displayName, 'Student');
   assert.equal(snap.searchName, 'student');
   assert.equal(snap.collegeExams.length, 1);
   assert.equal(snap.collegeExams[0].name, 'College Exam');
-  const medicalRecords = snap.medicalRecords ?? [];
-  assert.equal(medicalRecords.length, 1);
-  assert.equal(medicalRecords[0].recordId, 'good-id_1');
-  assert.equal(medicalRecords[0].marks, 500);
-  assert.equal(medicalRecords[0].proofName, null);
-  assert.equal(medicalRecords[0].proofSizeBytes, null);
+  assert.equal(snap.medicalExamCount, 2);
+  assert.deepEqual(snap.medicalRecentMarks, [55, 500]);
+  assert.equal(snap.medicalLatestMarks, 500);
 });
 

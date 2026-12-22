@@ -40,6 +40,9 @@ interface AuthContextValue {
   setWorkspace: React.Dispatch<React.SetStateAction<StudentWorkspaceData | null>>;
   authError: string | null;
   authErrorDetails: GoogleSignInErrorResult | null;
+  publicProfileSyncError: string | null;
+  clearPublicProfileSyncError: () => void;
+  syncPublicProfileNow: (nextWorkspace?: StudentWorkspaceData) => Promise<boolean>;
   signInWithGoogle: () => Promise<void>;
   signInWithGoogleRedirect: () => Promise<void>;
   signOutUser: () => Promise<void>;
@@ -54,8 +57,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<StudentWorkspaceData | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authErrorDetails, setAuthErrorDetails] = useState<GoogleSignInErrorResult | null>(null);
+  const [publicProfileSyncError, setPublicProfileSyncError] = useState<string | null>(null);
   const lastPublicDigestRef = useRef<string | null>(null);
+  const syncedPublicDigestRef = useRef<string | null>(null);
+  const workspaceRef = useRef<StudentWorkspaceData | null>(null);
+  const pendingTimerRef = useRef<number | null>(null);
+  const syncSeqRef = useRef(0);
   const popupInFlightRef = useRef(false);
+
+  useEffect(() => {
+    workspaceRef.current = workspace;
+  }, [workspace]);
+
+  const clearPendingSyncTimer = useCallback(() => {
+    if (pendingTimerRef.current !== null) {
+      window.clearTimeout(pendingTimerRef.current);
+      pendingTimerRef.current = null;
+    }
+  }, []);
+
+  const clearPublicProfileSyncError = useCallback(() => {
+    setPublicProfileSyncError(null);
+  }, []);
+
+  const syncPublicProfileNow = useCallback(
+    async (nextWorkspace?: StudentWorkspaceData): Promise<boolean> => {
+      clearPendingSyncTimer();
+      const target = nextWorkspace ?? workspaceRef.current;
+      if (!target || !target.handle) return false;
+
+      const digest = getPublicProfileDigest(buildPublicProfileSnapshot(target));
+      const seq = ++syncSeqRef.current;
+      lastPublicDigestRef.current = digest;
+
+      try {
+        await persistPublicProfile(target);
+        if (seq === syncSeqRef.current) {
+          syncedPublicDigestRef.current = digest;
+          setPublicProfileSyncError(null);
+        }
+        return true;
+      } catch (err) {
+        console.error('Public profile sync failed:', err);
+        if (seq === syncSeqRef.current) {
+          lastPublicDigestRef.current = null;
+          setPublicProfileSyncError(
+            'Your public profile status could not be updated right now. Please retry sync.'
+          );
+        }
+        return false;
+      }
+    },
+    [clearPendingSyncTimer]
+  );
 
   // Complete any pending redirect sign-in flow and surface redirect errors clearly
   useEffect(() => {
@@ -80,8 +134,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthErrorDetails(null);
       }
       if (!nextUser) {
+        clearPendingSyncTimer();
         setWorkspace(null);
+        workspaceRef.current = null;
         lastPublicDigestRef.current = null;
+        syncedPublicDigestRef.current = null;
+        setPublicProfileSyncError(null);
         setWorkspaceLoading(false);
         setAuthReady(true);
         return;
@@ -91,16 +149,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthReady(true);
       try {
         const ws = await ensureAndLoadUserWorkspace(nextUser);
+        workspaceRef.current = ws;
         setWorkspace(ws);
         // Publish public snapshot only once the student has claimed a required unique user ID
         if (ws.handle) {
-          const digest = getPublicProfileDigest(buildPublicProfileSnapshot(ws));
-          lastPublicDigestRef.current = digest;
-          void persistPublicProfile(ws).catch((err) => {
-            console.error('Public profile initial sync failed:', err);
-          });
+          void syncPublicProfileNow(ws);
         } else {
           lastPublicDigestRef.current = null;
+          syncedPublicDigestRef.current = null;
         }
       } catch (err) {
         console.error('Failed to load workspace:', err);
@@ -113,24 +169,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [clearPendingSyncTimer, syncPublicProfileNow]);
 
-  // Debounced sync when progress, potential marks, or exam results change (never triggers on revision edits)
+  // Short-debounced sync when progress, potential marks, or exam results change (never triggers on revision edits)
   useEffect(() => {
     if (!workspace || !user || !workspace.handle) return;
     const digest = getPublicProfileDigest(buildPublicProfileSnapshot(workspace));
     if (digest === lastPublicDigestRef.current) return;
 
-    const timer = window.setTimeout(() => {
-      lastPublicDigestRef.current = digest;
-      void persistPublicProfile(workspace).catch((err) => {
-        console.error('Public profile sync failed:', err);
-        lastPublicDigestRef.current = null;
-      });
-    }, 2500);
+    clearPendingSyncTimer();
+    pendingTimerRef.current = window.setTimeout(() => {
+      pendingTimerRef.current = null;
+      void syncPublicProfileNow(workspace);
+    }, 500);
 
-    return () => window.clearTimeout(timer);
-  }, [workspace, user]);
+    return () => {
+      clearPendingSyncTimer();
+    };
+  }, [workspace, user, clearPendingSyncTimer, syncPublicProfileNow]);
 
   const signInWithGoogleRedirect = useCallback(async () => {
     setAuthError(null);
@@ -196,14 +252,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthError(null);
     setAuthErrorDetails(null);
     try {
+      const current = workspaceRef.current;
+      if (current && current.handle) {
+        const digest = getPublicProfileDigest(buildPublicProfileSnapshot(current));
+        const hasPending =
+          pendingTimerRef.current !== null || digest !== syncedPublicDigestRef.current;
+        if (hasPending) {
+          await Promise.race([
+            syncPublicProfileNow(current),
+            new Promise<boolean>((resolve) => {
+              window.setTimeout(() => resolve(false), 3500);
+            }),
+          ]);
+        }
+      }
+      clearPendingSyncTimer();
       await signOut(auth);
       setWorkspace(null);
+      workspaceRef.current = null;
+      lastPublicDigestRef.current = null;
+      syncedPublicDigestRef.current = null;
+      setPublicProfileSyncError(null);
     } catch (err) {
       console.error('Sign-out failed:', err);
       setAuthError('Unable to sign out right now. Please try again.');
       setAuthErrorDetails(null);
     }
-  }, []);
+  }, [clearPendingSyncTimer, syncPublicProfileNow]);
 
   return (
     <AuthContext.Provider
@@ -215,6 +290,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setWorkspace,
         authError,
         authErrorDetails,
+        publicProfileSyncError,
+        clearPublicProfileSyncError,
+        syncPublicProfileNow,
         signInWithGoogle,
         signInWithGoogleRedirect,
         signOutUser,

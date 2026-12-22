@@ -1,13 +1,10 @@
 import { UNIVERSAL_ACADEMIC_DATA } from '../data/universalData';
 import type {
-  AdmissionExamScore,
-  PublicAdmissionProofMeta,
   PublicCollegeExamSummary,
   PublicStudentProfile,
   PublicSubjectSummary,
   StudentWorkspaceData,
 } from '../types/studyWorld';
-import { isAllowedProofMimeType } from './admissionProof';
 import {
   ISO_DATE_PATTERN,
   SAFE_ID_PATTERN,
@@ -123,37 +120,6 @@ export function buildPublicProfileSnapshot(workspace: StudentWorkspaceData): Pub
   const safeIsoOrNull = (val: string | null | undefined): string | null =>
     typeof val === 'string' && ISO_DATE_PATTERN.test(val) ? val : null;
 
-  const mapPublicRecords = (records: AdmissionExamScore[]): PublicAdmissionProofMeta[] =>
-    records
-      .filter(
-        (r) =>
-          typeof r.recordId === 'string' &&
-          r.recordId.length >= 1 &&
-          r.recordId.length <= 128 &&
-          SAFE_ID_PATTERN.test(r.recordId) &&
-          typeof r.date === 'string' &&
-          ISO_DATE_PATTERN.test(r.date)
-      )
-      .slice(-30)
-      .map((r) => {
-        const hasProof = Boolean(r.hasProof);
-        const safeName = hasProof && r.proofName ? sanitizeText(r.proofName, 120) : '';
-        const safeSize =
-          hasProof && typeof r.proofSizeBytes === 'number' && Number.isFinite(r.proofSizeBytes)
-            ? Math.min(750_000, Math.round(r.proofSizeBytes))
-            : 0;
-        return {
-          recordId: r.recordId,
-          date: r.date,
-          marks: clampDecimalMark(r.marks, 500),
-          hasProof,
-          proofName: safeName.length >= 1 ? safeName : null,
-          proofMimeType:
-            hasProof && isAllowedProofMimeType(r.proofMimeType) ? r.proofMimeType : null,
-          proofSizeBytes: safeSize > 0 ? safeSize : null,
-        };
-      });
-
   const safePotentialTotal =
     pmSummary.totalCurrent !== null && Number.isFinite(pmSummary.totalCurrent)
       ? Math.min(1300, Math.max(0, Math.round(pmSummary.totalCurrent)))
@@ -185,14 +151,12 @@ export function buildPublicProfileSnapshot(workspace: StudentWorkspaceData): Pub
     medicalAverageMarks: safeBoundedNum(med.averageMarks, 500),
     medicalExamCount: Math.min(500, Math.max(0, Math.round(med.count))),
     medicalRecentMarks: med.sortedExams.slice(-20).map((r) => clampDecimalMark(r.marks, 500)),
-    medicalRecords: mapPublicRecords(med.sortedExams),
     duNextDate: safeIsoOrNull(du.nextExamDate),
     duMaxMarks: Math.min(500, Math.max(1, Math.round(du.maxMarks || 60))),
     duLatestMarks: safeBoundedNum(du.latestMarks, 500),
     duAverageMarks: safeBoundedNum(du.averageMarks, 500),
     duExamCount: Math.min(500, Math.max(0, Math.round(du.count))),
     duRecentMarks: du.sortedExams.slice(-20).map((r) => clampDecimalMark(r.marks, 500)),
-    duRecords: mapPublicRecords(du.sortedExams),
   };
 }
 

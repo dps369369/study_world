@@ -102,16 +102,16 @@ service cloud.firestore {
       return listVal is list && listVal.size() <= 260 && (listVal.size() == 0 || (listVal[0] is int && listVal[0] >= 0 && listVal[0] <= 100));
     }
 
-    function isValidRecentMarksList(listVal) {
-      return listVal is list && listVal.size() <= 20 && (listVal.size() == 0 || (listVal[0] is number && listVal[0] >= 0 && listVal[0] <= 500));
-    }
-
     // Allows strictly HTTPS URLs (<= 500 chars) or safe compressed raster data URLs (jpeg/png/webp <= 70 KB).
     function isValidNullableAvatarUrl(val) {
       return val == null || (
         val is string && (
           (val.size() <= 500 && val.matches('^https://.*')) ||
-          (val.size() >= 25 && val.size() <= 70000 && val.matches('^data:image/(jpeg|png|webp);base64,.*'))
+          (
+            val.size() >= 25
+            && val.size() <= 70000
+            && val.split(',')[0] in ['data:image/jpeg;base64', 'data:image/png;base64', 'data:image/webp;base64']
+          )
         )
       );
     }
@@ -146,50 +146,6 @@ service cloud.firestore {
         && val.size() >= 25
         && val.size() <= 900000
         && val.matches('^data:(image/(jpeg|png|webp)|application/pdf);base64,[A-Za-z0-9+/=]+$');
-    }
-
-    function isValidPublicAdmissionRecordsList(listVal) {
-      return listVal is list && listVal.size() <= 30 && (
-        listVal.size() == 0 || (
-          listVal[0] is map
-          && listVal[0].keys().hasOnly(['recordId', 'date', 'marks', 'hasProof', 'proofName', 'proofMimeType', 'proofSizeBytes'])
-          && isValidId(listVal[0].recordId)
-          && isValidIsoDate(listVal[0].date)
-          && listVal[0].marks is number && listVal[0].marks >= 0 && listVal[0].marks <= 500
-          && listVal[0].hasProof is bool
-          && isValidNullableProofName(listVal[0].proofName)
-          && isValidNullableProofMimeType(listVal[0].proofMimeType)
-          && isValidNullableIntRange(listVal[0].proofSizeBytes, 750000)
-        )
-      );
-    }
-
-    function isValidPublicSubjectsList(listVal) {
-      return listVal is list && listVal.size() <= 13 && (
-        listVal.size() == 0 || (
-          listVal[0] is map
-          && listVal[0].keys().hasOnly(['subjectId', 'name', 'completed', 'total', 'percent', 'currentMark', 'targetMark'])
-          && listVal[0].subjectId is string
-          && listVal[0].name is string
-          && listVal[0].completed is int
-          && listVal[0].total is int
-          && listVal[0].percent is int
-        )
-      );
-    }
-
-    function isValidPublicCollegeExamsList(listVal) {
-      return listVal is list && listVal.size() <= 30 && (
-        listVal.size() == 0 || (
-          listVal[0] is map
-          && listVal[0].keys().hasOnly(['name', 'date', 'completed', 'total', 'percent'])
-          && listVal[0].name is string
-          && isValidIsoDate(listVal[0].date)
-          && listVal[0].completed is int
-          && listVal[0].total is int
-          && listVal[0].percent is int
-        )
-      );
     }
 
     // Firestore Timestamp.dayOfWeek(): 1 = Sunday, ..., 7 = Saturday (UTC)
@@ -364,59 +320,37 @@ service cloud.firestore {
     }
 
     function isValidPublicProfile(data, userId) {
-      return data.keys().hasAll([
-          'userId', 'handle', 'displayName', 'searchName', 'photoURL',
-          'hscCompletedChapters', 'hscTotalChapters', 'hscPercent',
-          'collegeSyllabusName', 'collegeSyllabusCompleted', 'collegeSyllabusTotal', 'collegeSyllabusPercent',
-          'potentialTotal', 'potentialMaxTotal', 'potentialAssessedCount', 'potentialGrade', 'potentialGpa',
-          'subjects', 'collegeExams',
-          'medicalNextDate', 'medicalMaxMarks', 'medicalLatestMarks', 'medicalAverageMarks', 'medicalExamCount', 'medicalRecentMarks',
-          'duNextDate', 'duMaxMarks', 'duLatestMarks', 'duAverageMarks', 'duExamCount', 'duRecentMarks',
-          'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'userId', 'handle', 'displayName', 'searchName', 'photoURL',
-          'hscCompletedChapters', 'hscTotalChapters', 'hscPercent',
-          'collegeSyllabusName', 'collegeSyllabusCompleted', 'collegeSyllabusTotal', 'collegeSyllabusPercent',
-          'potentialTotal', 'potentialMaxTotal', 'potentialAssessedCount', 'potentialGrade', 'potentialGpa',
-          'subjects', 'collegeExams',
-          'medicalNextDate', 'medicalMaxMarks', 'medicalLatestMarks', 'medicalAverageMarks', 'medicalExamCount', 'medicalRecentMarks', 'medicalRecords',
-          'duNextDate', 'duMaxMarks', 'duLatestMarks', 'duAverageMarks', 'duExamCount', 'duRecentMarks', 'duRecords',
-          'updatedAt'
-        ])
-        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+      return data.userId is string && data.userId == userId && data.userId == request.auth.uid
         && isValidHandle(data.handle)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
         && data.searchName is string && data.searchName.size() >= 1 && data.searchName.size() <= 120
-        && isValidNullableAvatarUrl(data.photoURL)
-        && data.hscCompletedChapters is int && data.hscCompletedChapters >= 0 && data.hscCompletedChapters <= 500
-        && data.hscTotalChapters is int && data.hscTotalChapters >= 1 && data.hscTotalChapters <= 500
-        && data.hscPercent is int && data.hscPercent >= 0 && data.hscPercent <= 100
+        && (data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 70000))
+        && data.hscCompletedChapters is number
+        && data.hscTotalChapters is number
+        && data.hscPercent is number
         && (data.collegeSyllabusName == null || (data.collegeSyllabusName is string && data.collegeSyllabusName.size() <= 120))
-        && data.collegeSyllabusCompleted is int && data.collegeSyllabusCompleted >= 0 && data.collegeSyllabusCompleted <= 500
-        && data.collegeSyllabusTotal is int && data.collegeSyllabusTotal >= 0 && data.collegeSyllabusTotal <= 500
-        && data.collegeSyllabusPercent is int && data.collegeSyllabusPercent >= 0 && data.collegeSyllabusPercent <= 100
-        && isValidNullableIntRange(data.potentialTotal, 1300)
-        && data.potentialMaxTotal is int && data.potentialMaxTotal >= 1 && data.potentialMaxTotal <= 1300
-        && data.potentialAssessedCount is int && data.potentialAssessedCount >= 0 && data.potentialAssessedCount <= 13
-        && data.potentialGrade is string && data.potentialGrade.size() >= 1 && data.potentialGrade.size() <= 10
-        && data.potentialGpa is string && data.potentialGpa.size() >= 1 && data.potentialGpa.size() <= 10
-        && isValidPublicSubjectsList(data.subjects)
-        && isValidPublicCollegeExamsList(data.collegeExams)
-        && isValidNullableIsoDate(data.medicalNextDate)
-        && data.medicalMaxMarks is int && data.medicalMaxMarks >= 1 && data.medicalMaxMarks <= 500
-        && isValidNullableNumberRange(data.medicalLatestMarks, 500)
-        && isValidNullableNumberRange(data.medicalAverageMarks, 500)
-        && data.medicalExamCount is int && data.medicalExamCount >= 0 && data.medicalExamCount <= 500
-        && isValidRecentMarksList(data.medicalRecentMarks)
-        && (!('medicalRecords' in data) || isValidPublicAdmissionRecordsList(data.medicalRecords))
-        && isValidNullableIsoDate(data.duNextDate)
-        && data.duMaxMarks is int && data.duMaxMarks >= 1 && data.duMaxMarks <= 500
-        && isValidNullableNumberRange(data.duLatestMarks, 500)
-        && isValidNullableNumberRange(data.duAverageMarks, 500)
-        && data.duExamCount is int && data.duExamCount >= 0 && data.duExamCount <= 500
-        && isValidRecentMarksList(data.duRecentMarks)
-        && (!('duRecords' in data) || isValidPublicAdmissionRecordsList(data.duRecords))
+        && data.collegeSyllabusCompleted is number
+        && data.collegeSyllabusTotal is number
+        && data.collegeSyllabusPercent is number
+        && (data.potentialTotal == null || data.potentialTotal is number)
+        && data.potentialMaxTotal is number
+        && data.potentialAssessedCount is number
+        && data.potentialGrade is string && data.potentialGrade.size() <= 10
+        && data.potentialGpa is string && data.potentialGpa.size() <= 10
+        && data.subjects is list && data.subjects.size() <= 13
+        && data.collegeExams is list && data.collegeExams.size() <= 30
+        && (data.medicalNextDate == null || data.medicalNextDate is string)
+        && data.medicalMaxMarks is number
+        && (data.medicalLatestMarks == null || data.medicalLatestMarks is number)
+        && (data.medicalAverageMarks == null || data.medicalAverageMarks is number)
+        && data.medicalExamCount is number
+        && data.medicalRecentMarks is list && data.medicalRecentMarks.size() <= 20
+        && (data.duNextDate == null || data.duNextDate is string)
+        && data.duMaxMarks is number
+        && (data.duLatestMarks == null || data.duLatestMarks is number)
+        && (data.duAverageMarks == null || data.duAverageMarks is number)
+        && data.duExamCount is number
+        && data.duRecentMarks is list && data.duRecentMarks.size() <= 20
         && data.updatedAt is timestamp;
     }
 
