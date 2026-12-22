@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getSubjectMetaById } from '../data/universalData';
+import { UNIVERSAL_ACADEMIC_DATA, getSubjectMetaById } from '../data/universalData';
 import {
   checkHandleAvailability,
   fetchPublicProfileByHandle,
@@ -7,6 +7,8 @@ import {
   persistUpdateStudentProfile,
 } from '../services/studyWorldStore';
 import type {
+  FourthSubjectKey,
+  PotentialMarkPaperRecord,
   PublicStudentProfile,
   StudentWorkspaceData,
 } from '../types/studyWorld';
@@ -16,6 +18,14 @@ import {
   formatFullAdmissionDate,
   formatShortAdmissionDate,
 } from '../utils/calculations';
+import {
+  PRACTICAL_MAX,
+  UNIVERSAL_PRACTICAL,
+  computeOverallHSC,
+  getPaperDef,
+  getPaperTotal,
+  hasEnteredBreakdown,
+} from '../utils/potentialMark';
 import {
   buildPublicProfileSnapshot,
   buildShareProfileUrl,
@@ -663,19 +673,33 @@ export function StudentSearchModal({
                     </span>
                   </div>
 
-                  <div className="rounded-2xl bg-white/10 border border-white/10 px-3.5 py-3">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                      Potential Mark
-                    </span>
-                    <span className="block text-2xl font-extrabold tabular-nums mt-1 text-amber-300">
-                      {selectedProfile.potentialTotal !== null
-                        ? `${selectedProfile.potentialTotal}/${selectedProfile.potentialMaxTotal}`
-                        : '—'}
-                    </span>
-                    <span className="block text-[11px] text-slate-300">
-                      Grade {selectedProfile.potentialGrade} · GPA {selectedProfile.potentialGpa}
-                    </span>
-                  </div>
+                  {(() => {
+                    const isFail = selectedProfile.potentialGrade === 'F';
+                    const isGolden =
+                      Boolean(selectedProfile.potentialIsGolden) &&
+                      selectedProfile.potentialGrade === 'A+';
+                    return (
+                      <div className="rounded-2xl bg-white/10 border border-white/10 px-3.5 py-3">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                          Potential Mark
+                        </span>
+                        <span
+                          className={`block text-2xl font-extrabold tabular-nums mt-1 ${
+                            isFail ? 'text-rose-300' : isGolden ? 'text-amber-200' : 'text-amber-300'
+                          }`}
+                        >
+                          {selectedProfile.potentialTotal !== null
+                            ? `${selectedProfile.potentialTotal}/${selectedProfile.potentialMaxTotal}`
+                            : '—'}
+                        </span>
+                        <span className="block text-[11px] text-slate-300">
+                          {isGolden
+                            ? `Golden A+ · GPA ${selectedProfile.potentialGpa}`
+                            : `Grade ${selectedProfile.potentialGrade} · GPA ${selectedProfile.potentialGpa}`}
+                        </span>
+                      </div>
+                    );
+                  })()}
 
                   <div className="rounded-2xl bg-white/10 border border-white/10 px-3.5 py-3">
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300">
@@ -953,57 +977,236 @@ export function StudentSearchModal({
                 </section>
               )}
 
-              {/* Potential Marks Tab */}
-              {activeTab === 'potential' && (
-                <section className="bg-m3-surface rounded-command border border-m3-outline overflow-hidden">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-slate-50 border-b border-m3-outline text-[10px] font-bold uppercase tracking-[0.14em] text-m3-onSurfaceVariant">
-                          <th className="px-4 py-3">Paper</th>
-                          <th className="px-4 py-3 text-right">Current</th>
-                          <th className="px-4 py-3 text-right">Target</th>
-                          <th className="px-4 py-3 text-right">Gap</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-m3-outline/70 text-xs sm:text-sm">
-                        {selectedProfile.subjects.map((sub) => {
-                          const hasMark = sub.currentMark !== null;
-                          const hasTarget = sub.targetMark !== null;
-                          const gap =
-                            hasMark && hasTarget
-                              ? (sub.currentMark as number) - (sub.targetMark as number)
-                              : null;
-                          return (
-                            <tr key={sub.subjectId}>
-                              <td className="px-4 py-3 font-semibold text-m3-onSurface">
-                                {sub.name}
-                              </td>
-                              <td className="px-4 py-3 text-right font-extrabold tabular-nums text-m3-onSurface">
-                                {hasMark ? `${sub.currentMark}/100` : '—'}
-                              </td>
-                              <td className="px-4 py-3 text-right font-semibold tabular-nums text-m3-onSurfaceVariant">
-                                {hasTarget ? `${sub.targetMark}/100` : '—'}
-                              </td>
-                              <td
-                                className={`px-4 py-3 text-right font-bold tabular-nums ${
-                                  gap === null
-                                    ? 'text-m3-onSurfaceVariant'
-                                    : gap >= 0
-                                    ? 'text-emerald-700'
-                                    : 'text-amber-700'
-                                }`}
-                              >
-                                {gap === null ? '—' : gap >= 0 ? `+${gap}` : `${gap}`}
-                              </td>
+              {/* Potential Marks Tab (Official Bangladesh HSC Evaluation) */}
+              {activeTab === 'potential' && (() => {
+                const fourthKey: FourthSubjectKey =
+                  selectedProfile.potentialFourthSubject === 'higher-math'
+                    ? 'higher-math'
+                    : 'biology';
+                const paperRecords: PotentialMarkPaperRecord[] =
+                  UNIVERSAL_ACADEMIC_DATA.subjects.map((sub) => {
+                    const entry = selectedProfile.subjects.find(
+                      (s) => s.subjectId === sub.subjectId
+                    );
+                    const marks = entry?.marks ?? null;
+                    const currentMark =
+                      typeof entry?.currentMark === 'number' ? entry.currentMark : null;
+                    return {
+                      subjectId: sub.subjectId,
+                      previousMark: null,
+                      currentMark,
+                      targetMark: null,
+                      marks,
+                      prevMarks: null,
+                      status: currentMark !== null || marks ? 'assessed' : 'unassessed',
+                      history: [],
+                      lastAssessedWeekIso: null,
+                    };
+                  });
+                const paperById = new Map(paperRecords.map((p) => [p.subjectId, p]));
+                const overall = computeOverallHSC(paperRecords, fourthKey);
+                const isGolden =
+                  overall.isGolden ||
+                  (Boolean(selectedProfile.potentialIsGolden) &&
+                    selectedProfile.potentialGrade === 'A+');
+                const gradeLabel = overall.finalGrade !== '—' ? overall.finalGrade : selectedProfile.potentialGrade;
+                const gpaLabel = overall.finalGpa ?? selectedProfile.potentialGpa;
+                const resultBadgeText = overall.examFailed || gradeLabel === 'F'
+                  ? 'FAIL · GPA 0.00'
+                  : isGolden
+                  ? 'GOLDEN A+ · GPA 5.00'
+                  : overall.finalGpa !== null
+                  ? `PASS · ${gradeLabel} · GPA ${gpaLabel}`
+                  : overall.assessedPaperCount > 0
+                  ? `${overall.assessedPaperCount}/13 papers entered`
+                  : 'Not assessed yet';
+                const resultBadgeClass = overall.examFailed || gradeLabel === 'F'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : isGolden
+                  ? 'bg-amber-50 text-amber-800 border-amber-300'
+                  : overall.finalGpa !== null
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-slate-100 text-slate-600 border-slate-200';
+
+                return (
+                  <section className="flex flex-col gap-3">
+                    {/* Summary Header */}
+                    <div className="bg-m3-surface rounded-command border border-m3-outline p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-4">
+                        <div>
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-m3-onSurfaceVariant">
+                            Total Marks
+                          </span>
+                          <span className="block text-xl font-extrabold tabular-nums text-m3-onSurface">
+                            {overall.assessedPaperCount > 0
+                              ? `${overall.grandTotal}/${UNIVERSAL_ACADEMIC_DATA.maxTotalMarks}`
+                              : selectedProfile.potentialTotal !== null
+                              ? `${selectedProfile.potentialTotal}/${selectedProfile.potentialMaxTotal}`
+                              : '—'}
+                          </span>
+                        </div>
+                        <div className="h-8 w-px bg-m3-outline hidden sm:block" />
+                        <div>
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-m3-onSurfaceVariant">
+                            Papers
+                          </span>
+                          <span className="block text-sm font-bold tabular-nums text-m3-onSurface">
+                            {overall.assessedPaperCount}/13
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-m3-onSurfaceVariant">
+                            4th Subject
+                          </span>
+                          <span className="block text-sm font-bold text-m3-onSurface">
+                            {fourthKey === 'higher-math' ? 'Higher Math' : 'Biology'}
+                          </span>
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex items-center px-3 py-1.5 rounded-full border text-xs font-extrabold tabular-nums ${resultBadgeClass}`}
+                      >
+                        {resultBadgeText}
+                      </span>
+                    </div>
+
+                    {/* Official 7-Subject Combined Table */}
+                    <div className="bg-m3-surface rounded-command border border-m3-outline overflow-hidden">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-m3-outline text-[10px] font-bold uppercase tracking-[0.14em] text-m3-onSurfaceVariant">
+                              <th className="px-4 py-3">Subject &amp; Papers</th>
+                              <th className="px-4 py-3 text-right">Total</th>
+                              <th className="px-4 py-3 text-right">Grade</th>
+                              <th className="px-4 py-3 text-right">GP</th>
                             </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              )}
+                          </thead>
+                          <tbody className="divide-y divide-m3-outline/70 text-xs sm:text-sm">
+                            {overall.results.map((res) => {
+                              const isFourth = res.key === fourthKey;
+                              return (
+                                <tr key={res.key} className="align-top">
+                                  <td className="px-4 py-3">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-bold text-m3-onSurface">
+                                        {res.name}
+                                      </span>
+                                      {isFourth && (
+                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                                          4th
+                                        </span>
+                                      )}
+                                      {res.status === 'fail' && (
+                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700">
+                                          Component Fail
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <div className="mt-1.5 flex flex-col gap-1">
+                                      {res.paperIds.map((pid) => {
+                                        const def = getPaperDef(pid);
+                                        const p = paperById.get(pid);
+                                        if (!def || !p) return null;
+                                        const pTotal = getPaperTotal(p);
+                                        const hasParts = Boolean(
+                                          p.marks && hasEnteredBreakdown(pid, p.marks)
+                                        );
+                                        return (
+                                          <div
+                                            key={pid}
+                                            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-m3-onSurfaceVariant"
+                                          >
+                                            <span className="font-semibold text-slate-600">
+                                              {def.paper || def.title}:
+                                            </span>
+                                            {hasParts ? (
+                                              <>
+                                                {def.parts.map((part) => {
+                                                  const val = p.marks?.[part.key];
+                                                  const isFailPart =
+                                                    typeof val === 'number' && val < part.pass;
+                                                  return (
+                                                    <span
+                                                      key={part.key}
+                                                      className={`tabular-nums ${
+                                                        isFailPart
+                                                          ? 'font-bold text-rose-700'
+                                                          : 'text-slate-700'
+                                                      }`}
+                                                    >
+                                                      {part.label} {val ?? '—'}/{part.max}
+                                                    </span>
+                                                  );
+                                                })}
+                                                {def.hasPractical && (
+                                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700 tabular-nums">
+                                                    Prac {UNIVERSAL_PRACTICAL}/{PRACTICAL_MAX}
+                                                  </span>
+                                                )}
+                                                <span className="font-bold text-m3-onSurface tabular-nums">
+                                                  = {pTotal}/100
+                                                </span>
+                                              </>
+                                            ) : pTotal !== null ? (
+                                              <span className="font-bold text-m3-onSurface tabular-nums">
+                                                {pTotal}/100
+                                              </span>
+                                            ) : (
+                                              <span className="text-slate-400">—</span>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+
+                                    {res.failReasons.length > 0 && (
+                                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                        {res.failReasons.map((reason) => (
+                                          <span
+                                            key={reason}
+                                            className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10px] font-semibold text-rose-700"
+                                          >
+                                            {reason}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-3 text-right font-extrabold tabular-nums text-m3-onSurface whitespace-nowrap">
+                                    {res.total !== null ? `${res.total}/${res.maxMarks}` : '—'}
+                                  </td>
+                                  <td
+                                    className={`px-4 py-3 text-right font-extrabold whitespace-nowrap ${
+                                      res.status === 'fail'
+                                        ? 'text-rose-700'
+                                        : res.grade === 'A+'
+                                        ? 'text-emerald-700'
+                                        : 'text-m3-onSurface'
+                                    }`}
+                                  >
+                                    {res.grade}
+                                  </td>
+                                  <td
+                                    className={`px-4 py-3 text-right font-bold tabular-nums whitespace-nowrap ${
+                                      res.status === 'fail'
+                                        ? 'text-rose-700'
+                                        : 'text-m3-onSurfaceVariant'
+                                    }`}
+                                  >
+                                    {res.gp !== null ? res.gp.toFixed(2) : '—'}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </section>
+                );
+              })()}
 
               {/* Exam Results Tab */}
               {activeTab === 'exams' && (

@@ -200,6 +200,7 @@ export interface PublicSubjectSummary {
   percent: number;
   currentMark: number | null;
   targetMark: number | null;
+  marks?: PotentialMarkBreakdown | null;
 }
 
 export interface PublicCollegeExamSummary {
@@ -228,6 +229,8 @@ export interface PublicStudentProfile {
   potentialAssessedCount: number;
   potentialGrade: string;
   potentialGpa: string;
+  potentialIsGolden?: boolean;
+  potentialFourthSubject?: FourthSubjectKey;
   subjects: PublicSubjectSummary[];
   collegeExams: PublicCollegeExamSummary[];
   medicalNextDate: string | null;

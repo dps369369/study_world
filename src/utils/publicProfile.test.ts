@@ -141,6 +141,7 @@ test('getPublicProfileDigest is independent of nested map key order', () => {
       percent: s.percent,
       name: s.name,
       currentMark: s.currentMark,
+      marks: s.marks ?? null,
       total: s.total,
       completed: s.completed,
     })),
@@ -168,4 +169,33 @@ test('buildPublicProfileSnapshot sanitizes invalid dates and blank names for pub
   assert.deepEqual(snap.medicalRecentMarks, [55, 500]);
   assert.equal(snap.medicalLatestMarks, 500);
 });
+
+test('buildPublicProfileSnapshot uses official HSC grading, fixed 20/25 practical, and component fail checks', () => {
+  const ws = createNewStudentEmptyData({ userId: 'u2', displayName: 'Nadia', email: 'n@x.com' });
+  ws.handle = 'nadia_hsc';
+  ws.fourthSubjectKey = 'higher-math';
+
+  // Enter Physics 1st Paper with MCQ below pass mark (5/25 < 8), CQ 45/50 -> fixed 20/25 Practical added = 70/100
+  const phys1Idx = ws.potentialMarks.papers.findIndex((p) => p.subjectId === 'physics-1st');
+  ws.potentialMarks.papers[phys1Idx] = {
+    ...ws.potentialMarks.papers[phys1Idx],
+    marks: { mcq: 5, cq: 45 },
+    currentMark: null,
+    status: 'assessed',
+    history: [70],
+  };
+
+  const snap = buildPublicProfileSnapshot(ws);
+  const phys1 = snap.subjects.find((s) => s.subjectId === 'physics-1st')!;
+  assert.equal(phys1.currentMark, 70);
+  assert.equal(phys1.targetMark, null);
+  assert.deepEqual(phys1.marks, { mcq: 5, cq: 45 });
+  assert.equal(snap.potentialTotal, 70);
+  assert.equal(snap.potentialAssessedCount, 1);
+  assert.equal(snap.potentialGrade, 'F');
+  assert.equal(snap.potentialGpa, '0.00');
+  assert.equal(snap.potentialIsGolden, false);
+  assert.equal(snap.potentialFourthSubject, 'higher-math');
+});
+
 

@@ -244,6 +244,7 @@ function StudyWorldShell() {
           <PotentialMarkPage
             workspace={activeWorkspace}
             onUpdateWorkspace={updateActiveWorkspace}
+            onSyncPublicProfile={isDemoActive ? undefined : syncPublicProfileNow}
             isDemoMode={isDemoActive}
           />
         )}

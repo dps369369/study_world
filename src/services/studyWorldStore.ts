@@ -1010,6 +1010,8 @@ function mapDocToPublicProfile(raw: Record<string, unknown>): PublicStudentProfi
       typeof raw.potentialAssessedCount === 'number' ? raw.potentialAssessedCount : 0,
     potentialGrade: typeof raw.potentialGrade === 'string' ? raw.potentialGrade : '—',
     potentialGpa: typeof raw.potentialGpa === 'string' ? raw.potentialGpa : '—',
+    potentialIsGolden: Boolean(raw.potentialIsGolden),
+    potentialFourthSubject: raw.potentialFourthSubject === 'higher-math' ? 'higher-math' : 'biology',
     subjects: Array.isArray(raw.subjects) ? (raw.subjects as PublicStudentProfile['subjects']) : [],
     collegeExams: Array.isArray(raw.collegeExams)
       ? (raw.collegeExams as PublicStudentProfile['collegeExams'])
@@ -1095,6 +1097,8 @@ export async function persistPublicProfile(workspace: StudentWorkspaceData): Pro
       potentialAssessedCount: snapshot.potentialAssessedCount,
       potentialGrade: snapshot.potentialGrade,
       potentialGpa: snapshot.potentialGpa,
+      potentialIsGolden: Boolean(snapshot.potentialIsGolden),
+      potentialFourthSubject: snapshot.potentialFourthSubject === 'higher-math' ? 'higher-math' : 'biology',
       subjects: snapshot.subjects,
       collegeExams: snapshot.collegeExams,
       medicalNextDate: snapshot.medicalNextDate,

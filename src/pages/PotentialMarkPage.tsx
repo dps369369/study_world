@@ -41,12 +41,14 @@ type HistoryFilter = 'all' | 'assessed' | 'pending';
 interface PotentialMarkPageProps {
   workspace: StudentWorkspaceData;
   onUpdateWorkspace: (next: StudentWorkspaceData) => void;
+  onSyncPublicProfile?: (nextWorkspace?: StudentWorkspaceData) => Promise<boolean>;
   isDemoMode?: boolean;
 }
 
 export function PotentialMarkPage({
   workspace,
   onUpdateWorkspace,
+  onSyncPublicProfile,
   isDemoMode = false,
 }: PotentialMarkPageProps) {
   const [activeTab, setActiveTab] = useState<PmTabId>('assessment');
@@ -93,9 +95,13 @@ export function PotentialMarkPage({
 
   const handleFourthSubjectChange = async (nextKey: FourthSubjectKey) => {
     const prevKey = fourthSubjectKey;
-    onUpdateWorkspace({ ...workspace, fourthSubjectKey: nextKey });
+    const nextWorkspace = { ...workspace, fourthSubjectKey: nextKey };
+    onUpdateWorkspace(nextWorkspace);
     try {
       await persistFourthSubject(workspace.userId, nextKey);
+      if (onSyncPublicProfile) {
+        void onSyncPublicProfile(nextWorkspace);
+      }
       showToast(`4th subject updated to ${nextKey === 'higher-math' ? 'Higher Math' : 'Biology'}`);
     } catch (err) {
       onUpdateWorkspace({ ...workspace, fourthSubjectKey: prevKey });
@@ -205,13 +211,17 @@ export function PotentialMarkPage({
         ...historyLog.filter((h) => !newEntryIds.has(h.entryId)),
       ].sort((a, b) => b.weekIso.localeCompare(a.weekIso));
 
-      onUpdateWorkspace({
+      const nextWorkspace: StudentWorkspaceData = {
         ...workspace,
         potentialMarks: {
           papers: nextPapers,
           historyLog: nextHistoryLog,
         },
-      });
+      };
+      onUpdateWorkspace(nextWorkspace);
+      if (onSyncPublicProfile) {
+        void onSyncPublicProfile(nextWorkspace);
+      }
       setModalOpen(false);
       showToast(
         isDemoMode
