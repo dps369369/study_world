@@ -60,12 +60,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Complete any pending redirect sign-in flow and surface redirect errors clearly
   useEffect(() => {
     void getRedirectResult(auth).catch((err: unknown) => {
-      console.error('Google redirect sign-in error:', err);
       const details = describeGoogleSignInError(err, {
         hostname: window.location.hostname,
         isInIframe: isRunningInIframe(),
       });
       if (!details.silent) {
+        console.error('Google redirect sign-in error:', err);
         setAuthError(details.message);
         setAuthErrorDetails(details);
       }
@@ -159,13 +159,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err: unknown) {
-      console.error('Google Sign-In error:', err);
       const inIframe = isRunningInIframe();
       const details = describeGoogleSignInError(err, {
         hostname: window.location.hostname,
         isInIframe: inIframe,
       });
       if (details.silent) return;
+      console.error('Google Sign-In error:', err);
 
       if (shouldFallbackToRedirect(details.code, inIframe)) {
         try {

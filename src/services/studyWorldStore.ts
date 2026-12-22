@@ -65,7 +65,7 @@ import {
   getEmptyBreakdown,
   normalizeBreakdown,
 } from '../utils/potentialMark';
-import { OperationType, db, handleFirestoreError } from './firebase';
+import { OperationType, auth, db, handleFirestoreError } from './firebase';
 
 function safeUserDisplayName(user: User): string {
   const raw = user.displayName?.trim() || user.email?.split('@')[0] || 'Student';
@@ -1066,19 +1066,108 @@ function mapPublicAdmissionRecords(rawList: unknown): PublicAdmissionProofMeta[]
   return out;
 }
 
+function diagnosePublicProfilePayload(
+  snapshot: PublicStudentProfile,
+  existingHandle: string | null,
+  existingUserId: string | null,
+  isExisting: boolean
+): Record<string, unknown> {
+  const keys = Object.keys(snapshot);
+  const firstSub = snapshot.subjects[0];
+  const firstCol = snapshot.collegeExams[0];
+  const firstMed = snapshot.medicalRecords?.[0];
+  const firstDu = snapshot.duRecords?.[0];
+  return {
+    isExisting,
+    uidMatchesAuth: auth.currentUser?.uid === snapshot.userId,
+    emailVerified: auth.currentUser?.emailVerified ?? null,
+    existingUidMatches: !isExisting || existingUserId === snapshot.userId,
+    existingHandleMatches: !isExisting || existingHandle === snapshot.handle,
+    handleValid: Boolean(snapshot.handle && isValidHandle(snapshot.handle)),
+    keyCount: keys.length,
+    displayNameLen: snapshot.displayName.length,
+    searchNameLen: snapshot.searchName.length,
+    photoURLType: snapshot.photoURL === null ? 'null' : snapshot.photoURL.startsWith('data:') ? 'data' : 'url',
+    photoURLLen: snapshot.photoURL ? snapshot.photoURL.length : 0,
+    hsc: [snapshot.hscCompletedChapters, snapshot.hscTotalChapters, snapshot.hscPercent],
+    college: [
+      snapshot.collegeSyllabusName ? snapshot.collegeSyllabusName.length : null,
+      snapshot.collegeSyllabusCompleted,
+      snapshot.collegeSyllabusTotal,
+      snapshot.collegeSyllabusPercent,
+    ],
+    potential: [
+      snapshot.potentialTotal,
+      snapshot.potentialMaxTotal,
+      snapshot.potentialAssessedCount,
+      snapshot.potentialGrade.length,
+      snapshot.potentialGpa.length,
+    ],
+    subjectsLen: snapshot.subjects.length,
+    subject0Keys: firstSub ? Object.keys(firstSub) : [],
+    subject0Types: firstSub
+      ? [
+          typeof firstSub.completed,
+          Number.isInteger(firstSub.completed),
+          typeof firstSub.total,
+          Number.isInteger(firstSub.total),
+          typeof firstSub.percent,
+          Number.isInteger(firstSub.percent),
+        ]
+      : [],
+    collegeExamsLen: snapshot.collegeExams.length,
+    collegeExam0: firstCol ? { date: firstCol.date, nameLen: firstCol.name.length, ints: [Number.isInteger(firstCol.completed), Number.isInteger(firstCol.total), Number.isInteger(firstCol.percent)] } : null,
+    medical: [
+      snapshot.medicalNextDate,
+      snapshot.medicalMaxMarks,
+      Number.isInteger(snapshot.medicalMaxMarks),
+      snapshot.medicalLatestMarks,
+      snapshot.medicalAverageMarks,
+      snapshot.medicalExamCount,
+      snapshot.medicalRecentMarks.length,
+      snapshot.medicalRecords?.length ?? 0,
+    ],
+    medicalRecord0: firstMed ? { keys: Object.keys(firstMed), idOk: SAFE_ID_PATTERN.test(firstMed.recordId), date: firstMed.date, marks: firstMed.marks, hasProof: firstMed.hasProof, mime: firstMed.proofMimeType, size: firstMed.proofSizeBytes, nameLen: firstMed.proofName?.length ?? null } : null,
+    du: [
+      snapshot.duNextDate,
+      snapshot.duMaxMarks,
+      Number.isInteger(snapshot.duMaxMarks),
+      snapshot.duLatestMarks,
+      snapshot.duAverageMarks,
+      snapshot.duExamCount,
+      snapshot.duRecentMarks.length,
+      snapshot.duRecords?.length ?? 0,
+    ],
+    duRecord0: firstDu ? { keys: Object.keys(firstDu), idOk: SAFE_ID_PATTERN.test(firstDu.recordId), date: firstDu.date, marks: firstDu.marks, hasProof: firstDu.hasProof, mime: firstDu.proofMimeType, size: firstDu.proofSizeBytes, nameLen: firstDu.proofName?.length ?? null } : null,
+  };
+}
+
 export async function persistPublicProfile(workspace: StudentWorkspaceData): Promise<void> {
   if (isDemoUserId(workspace.userId)) return;
+  const currentUser = auth.currentUser;
+  if (!currentUser || currentUser.uid !== workspace.userId || !currentUser.emailVerified) {
+    return;
+  }
   const snapshot = buildPublicProfileSnapshot(workspace);
   if (!snapshot.handle || !isValidHandle(snapshot.handle)) {
     return;
   }
   const path = `publicProfiles/${snapshot.userId}`;
   const publicRef = doc(db, 'publicProfiles', snapshot.userId);
+  let operation: OperationType = OperationType.WRITE;
+  let isExisting = false;
+  let existingHandle: string | null = null;
+  let existingUserId: string | null = null;
   try {
     const existingSnap = await getDoc(publicRef);
+    isExisting = existingSnap.exists();
+    operation = isExisting ? OperationType.UPDATE : OperationType.CREATE;
     let handleAlreadyVerifiedOnDoc = false;
-    if (existingSnap.exists()) {
-      const existingData = mapDocToPublicProfile(existingSnap.data() as Record<string, unknown>);
+    if (isExisting) {
+      const rawExisting = existingSnap.data() as Record<string, unknown>;
+      existingHandle = typeof rawExisting.handle === 'string' ? rawExisting.handle : null;
+      existingUserId = typeof rawExisting.userId === 'string' ? rawExisting.userId : null;
+      const existingData = mapDocToPublicProfile(rawExisting);
       if (existingData.handle === snapshot.handle) {
         if (getPublicProfileDigest(existingData) === getPublicProfileDigest(snapshot)) {
           return;
@@ -1108,7 +1197,11 @@ export async function persistPublicProfile(workspace: StudentWorkspaceData): Pro
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    console.error(
+      'Public profile rule diagnostics:',
+      JSON.stringify(diagnosePublicProfilePayload(snapshot, existingHandle, existingUserId, isExisting))
+    );
+    handleFirestoreError(error, operation, path);
   }
 }
 
@@ -1191,6 +1284,10 @@ export async function persistUpdateStudentProfile(options: {
   photoURL: string | null;
 }): Promise<{ displayName: string; handle: string; photoURL: string | null }> {
   const uid = options.workspace.userId;
+  const currentUser = auth.currentUser;
+  if (!currentUser || currentUser.uid !== uid) {
+    throw new Error('You must be signed in as the account owner to update this profile.');
+  }
   const cleanName = sanitizeText(options.displayName, 120);
   if (!cleanName) {
     throw new Error('Display name cannot be empty.');

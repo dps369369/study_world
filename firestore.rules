@@ -111,7 +111,7 @@ service cloud.firestore {
       return val == null || (
         val is string && (
           (val.size() <= 500 && val.matches('^https://.*')) ||
-          (val.size() <= 70000 && val.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+          (val.size() >= 25 && val.size() <= 70000 && val.matches('^data:image/(jpeg|png|webp);base64,.*'))
         )
       );
     }
@@ -434,6 +434,13 @@ service cloud.firestore {
       allow delete: if isOwner(existing().userId) && isValidHandle(handle);
     }
 
+    function ownsHandle(handle, userId) {
+      return (exists(/databases/$(database)/documents/handles/$(handle))
+          && get(/databases/$(database)/documents/handles/$(handle)).data.userId == userId)
+        || (existsAfter(/databases/$(database)/documents/handles/$(handle))
+          && getAfter(/databases/$(database)/documents/handles/$(handle)).data.userId == userId);
+    }
+
     // 0b. Public Academic Snapshots (Zero PII; exact lookup only, NO listing/browsing allowed; requires claimed handle)
     match /publicProfiles/{userId} {
       allow get: if isValidId(userId);
@@ -441,7 +448,7 @@ service cloud.firestore {
       allow create: if isOwner(userId)
         && isValidId(userId)
         && isValidPublicProfile(incoming(), userId)
-        && getAfter(/databases/$(database)/documents/handles/$(incoming().handle)).data.userId == userId
+        && ownsHandle(incoming().handle, userId)
         && incoming().updatedAt == request.time;
       allow update: if isOwner(userId)
         && isValidId(userId)
@@ -449,7 +456,7 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && (
           incoming().handle == existing().handle
-          || getAfter(/databases/$(database)/documents/handles/$(incoming().handle)).data.userId == userId
+          || ownsHandle(incoming().handle, userId)
         )
         && incoming().updatedAt == request.time;
       allow delete: if isOwner(userId) && isValidId(userId);

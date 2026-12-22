@@ -9,6 +9,7 @@ import type {
 } from '../types/studyWorld';
 import { isAllowedProofMimeType } from './admissionProof';
 import {
+  ISO_DATE_PATTERN,
   SAFE_ID_PATTERN,
   calculateCoveragePercent,
   clampDecimalMark,
@@ -91,15 +92,18 @@ export function buildPublicProfileSnapshot(workspace: StudentWorkspaceData): Pub
     };
   });
 
-  const collegeSorted = [...workspace.exams.collegeSchedule].sort((a, b) =>
-    a.date.localeCompare(b.date)
-  );
+  const collegeSorted = [...workspace.exams.collegeSchedule]
+    .filter((ex) => typeof ex.date === 'string' && ISO_DATE_PATTERN.test(ex.date))
+    .sort((a, b) => a.date.localeCompare(b.date));
   const collegeExams: PublicCollegeExamSummary[] = collegeSorted.slice(0, 30).map((ex) => {
     const chapterIds = Array.isArray(ex.syllabusChapterIds) ? ex.syllabusChapterIds : [];
-    const total = chapterIds.length;
-    const completed = chapterIds.filter((cid) => allCompletedChapterIds.has(cid)).length;
+    const total = Math.min(500, Math.max(0, chapterIds.length));
+    const completed = Math.min(
+      500,
+      Math.max(0, chapterIds.filter((cid) => allCompletedChapterIds.has(cid)).length)
+    );
     return {
-      name: sanitizeText(ex.name, 120),
+      name: sanitizeText(ex.name, 120) || 'College Exam',
       date: ex.date,
       completed,
       total,
@@ -112,23 +116,48 @@ export function buildPublicProfileSnapshot(workspace: StudentWorkspaceData): Pub
   const med = getAdmissionTrackViewModel(workspace, 'medical');
   const du = getAdmissionTrackViewModel(workspace, 'dhaka-university');
 
-  const roundAvg = (val: number | null) =>
-    val === null ? null : Math.round(val * 100) / 100;
+  const safeBoundedNum = (val: number | null, maxVal: number): number | null => {
+    if (val === null || !Number.isFinite(val)) return null;
+    return Math.min(maxVal, Math.max(0, Math.round(val * 100) / 100));
+  };
+  const safeIsoOrNull = (val: string | null | undefined): string | null =>
+    typeof val === 'string' && ISO_DATE_PATTERN.test(val) ? val : null;
 
   const mapPublicRecords = (records: AdmissionExamScore[]): PublicAdmissionProofMeta[] =>
-    records.slice(-30).map((r) => ({
-      recordId: r.recordId,
-      date: r.date,
-      marks: clampDecimalMark(r.marks, 500),
-      hasProof: Boolean(r.hasProof),
-      proofName: r.hasProof && r.proofName ? sanitizeText(r.proofName, 120) : null,
-      proofMimeType:
-        r.hasProof && isAllowedProofMimeType(r.proofMimeType) ? r.proofMimeType : null,
-      proofSizeBytes:
-        r.hasProof && typeof r.proofSizeBytes === 'number' && r.proofSizeBytes > 0
-          ? Math.min(750_000, Math.round(r.proofSizeBytes))
-          : null,
-    }));
+    records
+      .filter(
+        (r) =>
+          typeof r.recordId === 'string' &&
+          r.recordId.length >= 1 &&
+          r.recordId.length <= 128 &&
+          SAFE_ID_PATTERN.test(r.recordId) &&
+          typeof r.date === 'string' &&
+          ISO_DATE_PATTERN.test(r.date)
+      )
+      .slice(-30)
+      .map((r) => {
+        const hasProof = Boolean(r.hasProof);
+        const safeName = hasProof && r.proofName ? sanitizeText(r.proofName, 120) : '';
+        const safeSize =
+          hasProof && typeof r.proofSizeBytes === 'number' && Number.isFinite(r.proofSizeBytes)
+            ? Math.min(750_000, Math.round(r.proofSizeBytes))
+            : 0;
+        return {
+          recordId: r.recordId,
+          date: r.date,
+          marks: clampDecimalMark(r.marks, 500),
+          hasProof,
+          proofName: safeName.length >= 1 ? safeName : null,
+          proofMimeType:
+            hasProof && isAllowedProofMimeType(r.proofMimeType) ? r.proofMimeType : null,
+          proofSizeBytes: safeSize > 0 ? safeSize : null,
+        };
+      });
+
+  const safePotentialTotal =
+    pmSummary.totalCurrent !== null && Number.isFinite(pmSummary.totalCurrent)
+      ? Math.min(1300, Math.max(0, Math.round(pmSummary.totalCurrent)))
+      : null;
 
   return {
     userId: workspace.userId,
@@ -136,43 +165,56 @@ export function buildPublicProfileSnapshot(workspace: StudentWorkspaceData): Pub
     displayName,
     searchName,
     photoURL: safeExternalPhotoUrl(workspace.photoURL),
-    hscCompletedChapters,
-    hscTotalChapters: Math.max(1, hscTotalChapters),
+    hscCompletedChapters: Math.min(500, Math.max(0, Math.round(hscCompletedChapters))),
+    hscTotalChapters: Math.min(500, Math.max(1, Math.round(hscTotalChapters))),
     hscPercent: calculateCoveragePercent(hscCompletedChapters, hscTotalChapters),
-    collegeSyllabusName: nearestCollege ? nearestCollege.name : null,
+    collegeSyllabusName: nearestCollege ? sanitizeText(nearestCollege.name, 120) || null : null,
     collegeSyllabusCompleted: nearestCollege ? nearestCollege.completed : 0,
     collegeSyllabusTotal: nearestCollege ? nearestCollege.total : 0,
     collegeSyllabusPercent: nearestCollege ? nearestCollege.percent : 0,
-    potentialTotal: pmSummary.totalCurrent !== null ? Math.round(pmSummary.totalCurrent) : null,
+    potentialTotal: safePotentialTotal,
     potentialMaxTotal: UNIVERSAL_ACADEMIC_DATA.maxTotalMarks,
-    potentialAssessedCount: pmSummary.assessedCount,
-    potentialGrade: pmSummary.projectedGrade,
-    potentialGpa: pmSummary.projectedGpa,
+    potentialAssessedCount: Math.min(13, Math.max(0, Math.round(pmSummary.assessedCount))),
+    potentialGrade: sanitizeText(pmSummary.projectedGrade || '—', 10) || '—',
+    potentialGpa: sanitizeText(pmSummary.projectedGpa || '—', 10) || '—',
     subjects,
     collegeExams,
-    medicalNextDate: med.nextExamDate || null,
+    medicalNextDate: safeIsoOrNull(med.nextExamDate),
     medicalMaxMarks: Math.min(500, Math.max(1, Math.round(med.maxMarks || 100))),
-    medicalLatestMarks: med.latestMarks !== null ? clampDecimalMark(med.latestMarks, 500) : null,
-    medicalAverageMarks: roundAvg(med.averageMarks),
-    medicalExamCount: med.count,
+    medicalLatestMarks: safeBoundedNum(med.latestMarks, 500),
+    medicalAverageMarks: safeBoundedNum(med.averageMarks, 500),
+    medicalExamCount: Math.min(500, Math.max(0, Math.round(med.count))),
     medicalRecentMarks: med.sortedExams.slice(-20).map((r) => clampDecimalMark(r.marks, 500)),
     medicalRecords: mapPublicRecords(med.sortedExams),
-    duNextDate: du.nextExamDate || null,
+    duNextDate: safeIsoOrNull(du.nextExamDate),
     duMaxMarks: Math.min(500, Math.max(1, Math.round(du.maxMarks || 60))),
-    duLatestMarks: du.latestMarks !== null ? clampDecimalMark(du.latestMarks, 500) : null,
-    duAverageMarks: roundAvg(du.averageMarks),
-    duExamCount: du.count,
+    duLatestMarks: safeBoundedNum(du.latestMarks, 500),
+    duAverageMarks: safeBoundedNum(du.averageMarks, 500),
+    duExamCount: Math.min(500, Math.max(0, Math.round(du.count))),
     duRecentMarks: du.sortedExams.slice(-20).map((r) => clampDecimalMark(r.marks, 500)),
     duRecords: mapPublicRecords(du.sortedExams),
   };
 }
 
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableStringify(item)).join(',')}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(',')}}`;
+}
+
 /**
- * Computes a deterministic digest used to avoid redundant Firestore snapshot writes.
+ * Computes a deterministic key-order-independent digest used to avoid redundant
+ * Firestore snapshot writes (Firestore does not preserve map key insertion order).
  */
 export function getPublicProfileDigest(profile: PublicStudentProfile): string {
   const { updatedAtIso: _ignored, ...rest } = profile;
-  return JSON.stringify(rest);
+  return stableStringify(rest);
 }
 
 /**
