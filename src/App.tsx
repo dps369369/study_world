@@ -16,12 +16,14 @@ import { HomePage } from './pages/HomePage';
 import { PotentialMarkPage } from './pages/PotentialMarkPage';
 import { RevisionPage } from './pages/RevisionPage';
 import { SubjectsPage } from './pages/SubjectsPage';
-import type { PageId } from './types/studyWorld';
+import type { ExamsViewMode, PageId } from './types/studyWorld';
 import { extractProfileIdFromSearch } from './utils/publicProfile';
 
 function StudyWorldShell() {
   const { user, authReady, workspaceLoading, workspace, setWorkspace, signInWithGoogle, signOutUser } = useAuth();
   const [activePage, setActivePage] = useState<PageId>('home');
+  const [initialExamsView, setInitialExamsView] = useState<ExamsViewMode>('overview');
+  const [examsNavToken, setExamsNavToken] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [linkedProfileId, setLinkedProfileId] = useState<string | null>(null);
 
@@ -55,7 +57,18 @@ function StudyWorldShell() {
   };
 
   const handleNavigate = (page: PageId) => {
+    if (page === 'exams') {
+      setInitialExamsView('overview');
+      setExamsNavToken((t) => t + 1);
+    }
     setActivePage(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenExamView = (view: ExamsViewMode) => {
+    setInitialExamsView(view);
+    setExamsNavToken((t) => t + 1);
+    setActivePage('exams');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -130,7 +143,9 @@ function StudyWorldShell() {
       />
 
       <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-24 md:pb-8 flex-1 flex flex-col">
-        {activePage === 'home' && <HomePage workspace={workspace} />}
+        {activePage === 'home' && (
+          <HomePage workspace={workspace} onOpenExamView={handleOpenExamView} />
+        )}
         {activePage === 'subjects' && (
           <SubjectsPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
         )}
@@ -138,7 +153,12 @@ function StudyWorldShell() {
           <PotentialMarkPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
         )}
         {activePage === 'exams' && (
-          <ExamsPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
+          <ExamsPage
+            workspace={workspace}
+            onUpdateWorkspace={setWorkspace}
+            initialView={initialExamsView}
+            navToken={examsNavToken}
+          />
         )}
         {activePage === 'revision' && (
           <RevisionPage workspace={workspace} onUpdateWorkspace={setWorkspace} />

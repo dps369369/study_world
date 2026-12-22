@@ -1,11 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AdmissionProofModal } from '../components/AdmissionProofModal';
 import { AcademicExamArtwork, AdmissionArtwork } from '../components/Artwork';
 import { UNIVERSAL_ACADEMIC_DATA } from '../data/universalData';
 import {
   persistAddAdmissionRecord,
   persistAdmissionNextDate,
+  persistAttachAdmissionProof,
   persistCollegeExam,
+  persistDeleteAdmissionRecord,
   persistDeleteCollegeExam,
+  persistRemoveAdmissionProof,
 } from '../services/studyWorldStore';
 import type {
   AdmissionExamScore,
@@ -15,10 +19,16 @@ import type {
   StudentWorkspaceData,
 } from '../types/studyWorld';
 import {
+  type PreparedProofFile,
+  formatProofSize,
+  prepareAdmissionProofFile,
+} from '../utils/admissionProof';
+import {
   buildSmoothLinePath,
-  clampMark,
+  clampDecimalMark,
   computeRemainingDays,
   formatFullAdmissionDate,
+  formatScore,
   formatShortAdmissionDate,
   getAdmissionTrackViewModel,
   getTodayISO,
@@ -92,16 +102,22 @@ function CollegeSyllabusPicker({
 export function ExamsPage({
   workspace,
   onUpdateWorkspace,
+  initialView = 'overview',
+  navToken = 0,
 }: {
   workspace: StudentWorkspaceData;
   onUpdateWorkspace: React.Dispatch<React.SetStateAction<StudentWorkspaceData | null>>;
+  initialView?: ExamsViewMode;
+  navToken?: number;
 }) {
-  const [activeView, setActiveView] = useState<ExamsViewMode>('overview');
+  const [activeView, setActiveView] = useState<ExamsViewMode>(initialView);
   const [isAddingCollegeExam, setIsAddingCollegeExam] = useState(false);
   const [collegeExamName, setCollegeExamName] = useState('');
   const [collegeExamDate, setCollegeExamDate] = useState(getTodayISO());
   const [draftChapterIds, setDraftChapterIds] = useState<string[]>([]);
   const [editingSyllabusExamId, setEditingSyllabusExamId] = useState<string | null>(null);
+  const [editingExamName, setEditingExamName] = useState('');
+  const [editingExamDate, setEditingExamDate] = useState(getTodayISO());
   const [editingSyllabusDraft, setEditingSyllabusDraft] = useState<string[]>([]);
 
   const [isEditingDate, setIsEditingDate] = useState(false);
@@ -109,8 +125,16 @@ export function ExamsPage({
   const [isRecordingMark, setIsRecordingMark] = useState(false);
   const [admRecordDate, setAdmRecordDate] = useState(getTodayISO());
   const [admRecordMarks, setAdmRecordMarks] = useState('');
+  const [admDraftProof, setAdmDraftProof] = useState<PreparedProofFile | null>(null);
+  const [preparingProof, setPreparingProof] = useState(false);
+  const [savingRecord, setSavingRecord] = useState(false);
+  const [attachingRecordId, setAttachingRecordId] = useState<string | null>(null);
+  const [viewerRecord, setViewerRecord] = useState<AdmissionExamScore | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const draftProofInputRef = useRef<HTMLInputElement | null>(null);
+  const attachProofInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingAttachRecordRef = useRef<AdmissionExamScore | null>(null);
 
   const sortedSchedule = [...workspace.exams.collegeSchedule].sort((a, b) =>
     a.date.localeCompare(b.date)
@@ -144,10 +168,31 @@ export function ExamsPage({
     setAdmDateDraft(tr.nextExamDate || getTodayISO());
     setAdmRecordDate(getTodayISO());
     setAdmRecordMarks('');
+    setAdmDraftProof(null);
+    setViewerRecord(null);
     setFeedback(null);
     setErrorMsg(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  useEffect(() => {
+    setActiveView(initialView);
+    setIsAddingCollegeExam(false);
+    setEditingSyllabusExamId(null);
+    setIsEditingDate(false);
+    setIsRecordingMark(false);
+    setAdmRecordDate(getTodayISO());
+    setAdmRecordMarks('');
+    setAdmDraftProof(null);
+    setViewerRecord(null);
+    setFeedback(null);
+    setErrorMsg(null);
+    if (initialView === 'medical' || initialView === 'dhaka-university') {
+      setAdmDateDraft(workspace.exams[initialView].nextExamDate || getTodayISO());
+    }
+    // Intentionally react strictly to explicit navigation changes so edits never bounce the user back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialView, navToken]);
 
   const handleAddCollegeExam = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -185,10 +230,25 @@ export function ExamsPage({
     }
   };
 
-  const handleSaveEditedSyllabus = async (exam: CollegeExamRecord) => {
+  const startEditingCollegeExam = (exam: CollegeExamRecord) => {
+    setEditingSyllabusExamId(exam.examId);
+    setEditingExamName(exam.name);
+    setEditingExamDate(exam.date);
+    setEditingSyllabusDraft([...exam.syllabusChapterIds]);
+    setIsAddingCollegeExam(false);
     setErrorMsg(null);
+  };
+
+  const handleSaveEditedCollegeExam = async (exam: CollegeExamRecord, e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    const cleanName = sanitizeText(editingExamName, 120);
+    if (!cleanName || !editingExamDate) return;
+
     const updated: CollegeExamRecord = {
       ...exam,
+      name: cleanName,
+      date: editingExamDate,
       syllabusChapterIds: editingSyllabusDraft.slice(0, 200),
     };
 
@@ -210,7 +270,7 @@ export function ExamsPage({
       await persistCollegeExam(workspace.userId, updated, false);
     } catch (err) {
       console.error(err);
-      setErrorMsg('Could not save exam syllabus. Please retry.');
+      setErrorMsg('Could not save college exam changes. Please retry.');
     }
   };
 
@@ -261,20 +321,47 @@ export function ExamsPage({
     }
   };
 
+  const handleSelectDraftProof = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setErrorMsg(null);
+    setPreparingProof(true);
+    try {
+      const prepared = await prepareAdmissionProofFile(file);
+      setAdmDraftProof(prepared);
+    } catch (err) {
+      setAdmDraftProof(null);
+      setErrorMsg(err instanceof Error ? err.message : 'Could not attach proof file.');
+    } finally {
+      setPreparingProof(false);
+    }
+  };
+
   const handleAddAdmissionScore = async (trackId: AdmissionTrackId, e: React.FormEvent) => {
     e.preventDefault();
+    if (savingRecord || preparingProof) return;
     setErrorMsg(null);
-    const parsed = parseInt(admRecordMarks, 10);
-    if (!admRecordDate || Number.isNaN(parsed)) return;
-    const clamped = clampMark(parsed);
+    const parsed = parseFloat(admRecordMarks);
+    if (!admRecordDate || !Number.isFinite(parsed)) return;
+    const maxMarks =
+      workspace.exams[trackId].maxMarks || (trackId === 'dhaka-university' ? 60 : 100);
+    const clamped = clampDecimalMark(parsed, maxMarks);
+    const formattedScore = formatScore(clamped);
+    const proofToSave = admDraftProof;
 
     const record: AdmissionExamScore = {
       recordId: `${trackId}-${Date.now()}`,
       trackId,
       date: admRecordDate,
       marks: clamped,
+      hasProof: Boolean(proofToSave),
+      proofName: proofToSave ? proofToSave.fileName : null,
+      proofMimeType: proofToSave ? proofToSave.mimeType : null,
+      proofSizeBytes: proofToSave ? proofToSave.sizeBytes : null,
     };
 
+    setSavingRecord(true);
     onUpdateWorkspace((prev) => {
       if (!prev) return prev;
       return {
@@ -290,13 +377,125 @@ export function ExamsPage({
     });
     setIsRecordingMark(false);
     setAdmRecordMarks('');
-    setFeedback(`Recorded ${clamped}/100 for ${formatFullAdmissionDate(admRecordDate)}.`);
+    setAdmDraftProof(null);
+    setFeedback(
+      proofToSave
+        ? `Recorded ${formattedScore}/${maxMarks} with proof (${proofToSave.fileName}) for ${formatFullAdmissionDate(admRecordDate)}.`
+        : `Recorded ${formattedScore}/${maxMarks} for ${formatFullAdmissionDate(admRecordDate)}.`
+    );
 
     try {
-      await persistAddAdmissionRecord(workspace.userId, record);
+      await persistAddAdmissionRecord(
+        workspace.userId,
+        record,
+        proofToSave,
+        Boolean(workspace.handle)
+      );
     } catch (err) {
       console.error(err);
       setErrorMsg('Could not record mock exam score.');
+    } finally {
+      setSavingRecord(false);
+    }
+  };
+
+  const handleAttachProofToExisting = async (record: AdmissionExamScore, file: File) => {
+    setErrorMsg(null);
+    setAttachingRecordId(record.recordId);
+    try {
+      const prepared = await prepareAdmissionProofFile(file);
+      await persistAttachAdmissionProof(
+        workspace.userId,
+        record,
+        prepared,
+        Boolean(workspace.handle)
+      );
+      const updatedRecord: AdmissionExamScore = {
+        ...record,
+        hasProof: true,
+        proofName: prepared.fileName,
+        proofMimeType: prepared.mimeType,
+        proofSizeBytes: prepared.sizeBytes,
+      };
+      onUpdateWorkspace((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          exams: {
+            ...prev.exams,
+            [record.trackId]: {
+              ...prev.exams[record.trackId],
+              records: prev.exams[record.trackId].records.map((r) =>
+                r.recordId === record.recordId ? updatedRecord : r
+              ),
+            },
+          },
+        };
+      });
+      if (viewerRecord?.recordId === record.recordId) {
+        setViewerRecord(updatedRecord);
+      }
+      setFeedback(`Attached proof (${prepared.fileName}) for ${formatFullAdmissionDate(record.date)}.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not attach proof file.';
+      setErrorMsg(msg);
+      throw err;
+    } finally {
+      setAttachingRecordId(null);
+    }
+  };
+
+  const handleRemoveProofFromRecord = async (record: AdmissionExamScore) => {
+    setErrorMsg(null);
+    await persistRemoveAdmissionProof(workspace.userId, record.recordId);
+    const updatedRecord: AdmissionExamScore = {
+      ...record,
+      hasProof: false,
+      proofName: null,
+      proofMimeType: null,
+      proofSizeBytes: null,
+    };
+    onUpdateWorkspace((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        exams: {
+          ...prev.exams,
+          [record.trackId]: {
+            ...prev.exams[record.trackId],
+            records: prev.exams[record.trackId].records.map((r) =>
+              r.recordId === record.recordId ? updatedRecord : r
+            ),
+          },
+        },
+      };
+    });
+    setFeedback(`Removed proof for ${formatFullAdmissionDate(record.date)}.`);
+  };
+
+  const handleDeleteAdmissionRecord = async (record: AdmissionExamScore) => {
+    setErrorMsg(null);
+    onUpdateWorkspace((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        exams: {
+          ...prev.exams,
+          [record.trackId]: {
+            ...prev.exams[record.trackId],
+            records: prev.exams[record.trackId].records.filter(
+              (r) => r.recordId !== record.recordId
+            ),
+          },
+        },
+      };
+    });
+    try {
+      await persistDeleteAdmissionRecord(workspace.userId, record.recordId);
+      setFeedback(`Deleted mock exam record from ${formatFullAdmissionDate(record.date)}.`);
+    } catch (err) {
+      console.error(err);
+      setErrorMsg('Could not delete exam record.');
     }
   };
 
@@ -587,7 +786,7 @@ export function ExamsPage({
                           className="fluid-kpi sm:text-[48px] font-extrabold tracking-tight tabular-nums leading-none"
                           style={{ color: track.theme.accent }}
                         >
-                          {track.latestMarks}
+                          {formatScore(track.latestMarks)}
                           <span className="text-xl sm:text-2xl font-bold text-m3-onSurfaceVariant/70">
                             /{track.maxMarks}
                           </span>
@@ -692,16 +891,30 @@ export function ExamsPage({
                   : 'Add a personal exam below'}
               </p>
             </div>
-            {collegeDaysLeft !== null && (
-              <div className="flex items-baseline gap-2.5 border-t md:border-t-0 border-white/10 pt-4 md:pt-0">
-                <span className="text-5xl sm:text-[62px] font-extrabold tracking-tight text-amber-300 leading-none tabular-nums">
-                  {collegeDaysLeft}
-                </span>
-                <span className="text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-slate-300">
-                  {collegeDaysLeft === 1 ? 'Day' : 'Days'} Left
-                </span>
-              </div>
-            )}
+            <div className="flex flex-col sm:flex-row sm:items-end md:items-center gap-4 border-t md:border-t-0 border-white/10 pt-4 md:pt-0">
+              {collegeDaysLeft !== null && (
+                <div className="flex items-baseline gap-2.5">
+                  <span className="text-5xl sm:text-[62px] font-extrabold tracking-tight text-amber-300 leading-none tabular-nums">
+                    {collegeDaysLeft}
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-slate-300">
+                    {collegeDaysLeft === 1 ? 'Day' : 'Days'} Left
+                  </span>
+                </div>
+              )}
+              {nearestCollege && (
+                <button
+                  type="button"
+                  onClick={() => startEditingCollegeExam(nearestCollege)}
+                  className="cta-press self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white transition cursor-pointer"
+                >
+                  <span className="material-symbols-rounded text-[16px]" aria-hidden="true">
+                    edit_calendar
+                  </span>
+                  <span>Edit Exam</span>
+                </button>
+              )}
+            </div>
           </div>
         </section>
 
@@ -815,28 +1028,27 @@ export function ExamsPage({
                           </p>
                         </div>
                       </div>
-                      <div className="pl-6 sm:pl-0 flex items-center gap-3 flex-wrap shrink-0">
+                      <div className="pl-6 sm:pl-0 flex items-center gap-2.5 sm:gap-3 flex-wrap shrink-0">
                         <button
                           type="button"
                           onClick={() => {
                             if (isEditingThis) {
                               setEditingSyllabusExamId(null);
                             } else {
-                              setEditingSyllabusExamId(exam.examId);
-                              setEditingSyllabusDraft([...exam.syllabusChapterIds]);
-                              setIsAddingCollegeExam(false);
+                              startEditingCollegeExam(exam);
                             }
                           }}
-                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] sm:min-h-0 rounded-xl border text-xs font-bold transition cursor-pointer ${
                             isEditingThis
                               ? 'bg-amber-700 border-amber-700 text-white'
                               : 'bg-white border-amber-200 text-amber-800 hover:bg-amber-50'
                           }`}
+                          aria-label={`Edit ${exam.name}, date, and syllabus`}
                         >
                           <span className="material-symbols-rounded text-[14px]" aria-hidden="true">
-                            menu_book
+                            edit
                           </span>
-                          <span>Syllabus ({exam.syllabusChapterIds.length})</span>
+                          <span>Edit ({exam.syllabusChapterIds.length} ch.)</span>
                         </button>
                         <div className="flex items-baseline gap-1.5 tabular-nums">
                           <span
@@ -853,7 +1065,7 @@ export function ExamsPage({
                         <button
                           type="button"
                           onClick={() => void handleDeleteCollegeExam(exam.examId)}
-                          className="text-slate-400 hover:text-rose-600 p-1 rounded-lg cursor-pointer"
+                          className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg cursor-pointer"
                           title="Remove exam"
                           aria-label={`Remove ${exam.name}`}
                         >
@@ -865,7 +1077,37 @@ export function ExamsPage({
                     </div>
 
                     {isEditingThis && (
-                      <div className="px-6 pb-5 sm:px-7 border-t border-amber-200/70 pt-3 bg-amber-50/35">
+                      <form
+                        onSubmit={(e) => void handleSaveEditedCollegeExam(exam, e)}
+                        className="px-6 pb-5 sm:px-7 border-t border-amber-200/70 pt-4 bg-amber-50/35 flex flex-col gap-4"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+                          <label className="flex flex-col gap-1 flex-1">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-m3-onSurfaceVariant">
+                              Exam Name
+                            </span>
+                            <input
+                              type="text"
+                              required
+                              maxLength={120}
+                              value={editingExamName}
+                              onChange={(e) => setEditingExamName(e.target.value)}
+                              className="rounded-xl bg-white border border-m3-outline px-3.5 py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-m3-onSurface"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1 sm:w-48">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-m3-onSurfaceVariant">
+                              Exam Date
+                            </span>
+                            <input
+                              type="date"
+                              required
+                              value={editingExamDate}
+                              onChange={(e) => setEditingExamDate(e.target.value)}
+                              className="rounded-xl bg-white border border-m3-outline px-3.5 py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-m3-onSurface"
+                            />
+                          </label>
+                        </div>
                         <CollegeSyllabusPicker
                           selectedIds={editingSyllabusDraft}
                           onToggle={(chId, checked) =>
@@ -876,23 +1118,22 @@ export function ExamsPage({
                             )
                           }
                         />
-                        <div className="flex justify-end gap-2 mt-3">
+                        <div className="flex justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => setEditingSyllabusExamId(null)}
-                            className="px-3.5 py-1.5 rounded-xl border border-m3-outline bg-white text-xs font-bold text-m3-onSurfaceVariant cursor-pointer"
+                            className="px-3.5 py-1.5 min-h-[40px] sm:min-h-0 rounded-xl border border-m3-outline bg-white text-xs font-bold text-m3-onSurfaceVariant cursor-pointer"
                           >
-                            Close
+                            Cancel
                           </button>
                           <button
-                            type="button"
-                            onClick={() => void handleSaveEditedSyllabus(exam)}
-                            className="px-4 py-1.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold cursor-pointer"
+                            type="submit"
+                            className="cta-press px-4 py-1.5 min-h-[40px] sm:min-h-0 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold cursor-pointer"
                           >
-                            Save Syllabus
+                            Save Changes
                           </button>
                         </div>
-                      </div>
+                      </form>
                     )}
                   </div>
                 );
@@ -1077,7 +1318,7 @@ export function ExamsPage({
                   className="text-4xl sm:text-[46px] font-extrabold tracking-tight tabular-nums leading-none"
                   style={{ color: track.theme.accent }}
                 >
-                  {track.latestMarks}
+                  {formatScore(track.latestMarks)}
                   <span className="text-lg sm:text-xl font-bold text-m3-onSurfaceVariant/70">
                     /{track.maxMarks}
                   </span>
@@ -1128,49 +1369,114 @@ export function ExamsPage({
               backgroundColor: track.theme.accentSoft,
               borderColor: track.theme.accentSoftBorder,
             }}
-            className="border-t px-6 py-5 sm:px-7 flex flex-col sm:flex-row sm:items-end gap-4"
+            className="border-t px-6 py-5 sm:px-7 flex flex-col gap-4"
           >
-            <label className="flex flex-col gap-1.5 sm:w-48">
-              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-m3-onSurfaceVariant">
-                Exam Date
-              </span>
+            <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+              <label className="flex flex-col gap-1.5 sm:w-48">
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-m3-onSurfaceVariant">
+                  Exam Date
+                </span>
+                <input
+                  type="date"
+                  required
+                  value={admRecordDate}
+                  onChange={(e) => setAdmRecordDate(e.target.value)}
+                  className="rounded-xl bg-white border border-m3-outline px-3.5 py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-m3-onSurface"
+                />
+              </label>
+              <label className="flex flex-col gap-1.5 sm:w-44">
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-m3-onSurfaceVariant">
+                  Marks Obtained (0–{track.maxMarks})
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  required
+                  min={0}
+                  max={track.maxMarks}
+                  value={admRecordMarks}
+                  onChange={(e) => setAdmRecordMarks(e.target.value)}
+                  placeholder={track.id === 'dhaka-university' ? 'e.g. 46.25' : 'e.g. 76.25'}
+                  className="pm-mark-input rounded-xl bg-white border border-m3-outline px-3.5 py-2 min-h-[44px] sm:min-h-0 text-sm font-bold text-m3-onSurface tabular-nums"
+                />
+              </label>
+              <div className="flex items-center gap-2.5 sm:ml-auto">
+                <button
+                  type="submit"
+                  disabled={savingRecord || preparingProof}
+                  className={`cta-press px-5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-sm font-bold text-white disabled:opacity-60 ${track.theme.buttonBg} cursor-pointer`}
+                >
+                  {savingRecord ? 'Saving...' : 'Save Result'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsRecordingMark(false);
+                    setAdmDraftProof(null);
+                  }}
+                  className="px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-sm font-semibold text-m3-onSurfaceVariant hover:text-m3-onSurface cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+
+            {/* Optional proof upload — hidden from overview/cards, shown only inside detail viewer */}
+            <div className="pt-3 border-t border-black/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <input
-                type="date"
-                required
-                value={admRecordDate}
-                onChange={(e) => setAdmRecordDate(e.target.value)}
-                className="rounded-xl bg-white border border-m3-outline px-3.5 py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-m3-onSurface"
+                ref={draftProofInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                className="hidden"
+                onChange={(e) => void handleSelectDraftProof(e)}
               />
-            </label>
-            <label className="flex flex-col gap-1.5 sm:w-44">
-              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-m3-onSurfaceVariant">
-                Marks Obtained (0–{track.maxMarks})
-              </span>
-              <input
-                type="number"
-                required
-                min={0}
-                max={track.maxMarks}
-                value={admRecordMarks}
-                onChange={(e) => setAdmRecordMarks(e.target.value)}
-                placeholder="e.g. 76"
-                className="pm-mark-input rounded-xl bg-white border border-m3-outline px-3.5 py-2 min-h-[44px] sm:min-h-0 text-sm font-bold text-m3-onSurface tabular-nums"
-              />
-            </label>
-            <div className="flex items-center gap-2.5 sm:ml-auto">
-              <button
-                type="submit"
-                className={`cta-press px-5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-sm font-bold text-white ${track.theme.buttonBg} cursor-pointer`}
-              >
-                Save Result
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsRecordingMark(false)}
-                className="px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-sm font-semibold text-m3-onSurfaceVariant hover:text-m3-onSurface cursor-pointer"
-              >
-                Cancel
-              </button>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <button
+                  type="button"
+                  disabled={preparingProof}
+                  onClick={() => draftProofInputRef.current?.click()}
+                  className="cta-press inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] sm:min-h-0 rounded-xl bg-white border border-m3-outline hover:bg-slate-50 text-xs font-bold text-m3-onSurface disabled:opacity-60 cursor-pointer"
+                >
+                  <span className="material-symbols-rounded text-[16px]" aria-hidden="true">
+                    attach_file
+                  </span>
+                  <span>
+                    {preparingProof
+                      ? 'Preparing file...'
+                      : admDraftProof
+                      ? 'Change Proof'
+                      : 'Attach Proof (PDF / Image)'}
+                  </span>
+                </button>
+                {admDraftProof ? (
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/90 border border-m3-outline text-xs font-semibold text-m3-onSurface max-w-full">
+                    <span className="material-symbols-rounded text-[15px] text-m3-primary shrink-0" aria-hidden="true">
+                      {admDraftProof.mimeType === 'application/pdf' ? 'picture_as_pdf' : 'image'}
+                    </span>
+                    <span className="truncate max-w-[180px] sm:max-w-[240px]">
+                      {admDraftProof.fileName}
+                    </span>
+                    <span className="text-[11px] text-m3-onSurfaceVariant tabular-nums shrink-0">
+                      {formatProofSize(admDraftProof.sizeBytes)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAdmDraftProof(null)}
+                      aria-label="Remove selected proof"
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer flex items-center"
+                    >
+                      <span className="material-symbols-rounded text-[15px]" aria-hidden="true">
+                        close
+                      </span>
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-[11px] font-medium text-m3-onSurfaceVariant">
+                    Optional · JPG/PNG/WebP (auto-compressed) or PDF up to 600 KB · Hidden until opened in detail
+                  </span>
+                )}
+              </div>
             </div>
           </form>
         )}
@@ -1212,7 +1518,7 @@ export function ExamsPage({
                 className="w-2 h-2 rounded-full"
                 style={{ backgroundColor: track.theme.accent }}
               />
-              Latest: {track.latestMarks}/{track.maxMarks}
+              Latest: {formatScore(track.latestMarks)}/{track.maxMarks}
             </span>
           )}
         </div>
@@ -1267,7 +1573,7 @@ export function ExamsPage({
                 return (
                   <g key={pt.recordId}>
                     <title>
-                      {pt.fullDate}: {pt.marks}/{track.maxMarks}
+                      {pt.fullDate}: {formatScore(pt.marks)}/{track.maxMarks}
                     </title>
                     <circle
                       cx={pt.x}
@@ -1316,6 +1622,148 @@ export function ExamsPage({
           </div>
         )}
       </section>
+
+      {/* Collapsed-by-default detailed records drawer: proofs are NEVER displayed unless explicitly opened */}
+      {track.sortedExams.length > 0 && (
+        <details className="animate-m3-enter group bg-m3-surface rounded-command border border-m3-outline shadow-surface overflow-hidden">
+          <summary className="px-5 sm:px-7 py-4 flex items-center justify-between gap-3 cursor-pointer list-none select-none hover:bg-m3-surfaceHover transition-colors">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className="material-symbols-rounded text-[19px] shrink-0"
+                style={{ color: track.theme.accent }}
+                aria-hidden="true"
+              >
+                receipt_long
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-extrabold tracking-tight text-m3-onSurface">
+                  Exam Records &amp; Proof Details
+                </h3>
+                <p className="text-[11px] sm:text-xs font-medium text-m3-onSurfaceVariant">
+                  {track.sortedExams.length} recorded ·{' '}
+                  {track.sortedExams.filter((r) => r.hasProof).length} with proof attached
+                </p>
+              </div>
+            </div>
+            <span className="material-symbols-rounded text-[20px] text-m3-onSurfaceVariant transition-transform group-open:rotate-180 shrink-0" aria-hidden="true">
+              expand_more
+            </span>
+          </summary>
+
+          <input
+            ref={attachProofInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              const target = pendingAttachRecordRef.current;
+              pendingAttachRecordRef.current = null;
+              if (file && target) {
+                void handleAttachProofToExisting(target, file).catch(() => {});
+              }
+            }}
+          />
+
+          <div className="border-t border-m3-outline/80 divide-y divide-m3-outline/70">
+            {[...track.sortedExams].reverse().map((rec) => {
+              const isAttaching = attachingRecordId === rec.recordId;
+              return (
+                <div
+                  key={rec.recordId}
+                  className="px-5 sm:px-7 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-m3-surfaceHover/70 transition-colors"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span
+                      className="text-lg sm:text-xl font-extrabold tabular-nums shrink-0"
+                      style={{ color: track.theme.accent }}
+                    >
+                      {formatScore(rec.marks)}
+                      <span className="text-xs font-semibold text-m3-onSurfaceVariant">
+                        /{track.maxMarks}
+                      </span>
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-m3-onSurface truncate">
+                        {formatFullAdmissionDate(rec.date)}
+                      </p>
+                      <p className="text-[11px] font-medium text-m3-onSurfaceVariant truncate">
+                        {rec.hasProof
+                          ? `Proof attached · ${rec.proofMimeType === 'application/pdf' ? 'PDF' : 'Image'}${rec.proofSizeBytes ? ` · ${formatProofSize(rec.proofSizeBytes)}` : ''}`
+                          : 'No proof attached'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    {rec.hasProof ? (
+                      <button
+                        type="button"
+                        onClick={() => setViewerRecord(rec)}
+                        className="cta-press inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] sm:min-h-0 rounded-xl bg-m3-primarySoft hover:bg-blue-100/90 text-m3-primary text-xs font-bold cursor-pointer"
+                      >
+                        <span className="material-symbols-rounded text-[15px]" aria-hidden="true">
+                          {rec.proofMimeType === 'application/pdf' ? 'picture_as_pdf' : 'image'}
+                        </span>
+                        <span>View Proof</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isAttaching}
+                        onClick={() => {
+                          pendingAttachRecordRef.current = rec;
+                          attachProofInputRef.current?.click();
+                        }}
+                        className="cta-press inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] sm:min-h-0 rounded-xl bg-m3-bg hover:bg-slate-200/80 border border-m3-outline text-xs font-bold text-m3-onSurface disabled:opacity-60 cursor-pointer"
+                      >
+                        <span className="material-symbols-rounded text-[15px]" aria-hidden="true">
+                          attach_file
+                        </span>
+                        <span>{isAttaching ? 'Uploading...' : 'Add Proof'}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteAdmissionRecord(rec)}
+                      aria-label={`Delete exam from ${formatFullAdmissionDate(rec.date)}`}
+                      title="Delete record"
+                      className="cta-press p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-rounded text-[17px]" aria-hidden="true">
+                        delete
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      )}
+
+      <AdmissionProofModal
+        isOpen={Boolean(viewerRecord)}
+        ownerUserId={workspace.userId}
+        recordId={viewerRecord?.recordId ?? null}
+        scope="private"
+        title={viewerRecord ? `${track.name} · ${viewerRecord.marks}/${track.maxMarks}` : ''}
+        subtitle={viewerRecord ? formatFullAdmissionDate(viewerRecord.date) : ''}
+        canManage={true}
+        onClose={() => setViewerRecord(null)}
+        onReplaceProof={
+          viewerRecord
+            ? (file) => handleAttachProofToExisting(viewerRecord, file)
+            : undefined
+        }
+        onRemoveProof={
+          viewerRecord
+            ? () => handleRemoveProofFromRecord(viewerRecord)
+            : undefined
+        }
+      />
     </div>
   );
 }

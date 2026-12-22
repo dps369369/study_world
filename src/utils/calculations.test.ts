@@ -7,11 +7,15 @@ import {
 import {
   buildRevisionPlanPreview,
   carryForwardUnchangedWeeklyMarks,
+  clampDecimalMark,
   computePotentialMarkSummary,
   deriveRevisionViewModel,
+  formatScore,
   getAdmissionTrackViewModel,
+  getDashboardAdmissionsViewModel,
   getDashboardSyllabusViewModel,
   getSaturdayCycleInfo,
+  getSubjectProgressStats,
   getUpcomingExamsViewModel,
 } from './calculations';
 
@@ -252,6 +256,42 @@ test('Admission track computes latest score and all-time average accurately', ()
   assert.equal(med.count, 2);
 });
 
+test('Admission track preserves decimal scores accurately across view models', () => {
+  assert.equal(clampDecimalMark(74.256, 100), 74.26);
+  assert.equal(clampDecimalMark(-3.5, 100), 0);
+  assert.equal(clampDecimalMark(102.5, 100), 100);
+  assert.equal(formatScore(75), '75');
+  assert.equal(formatScore(75.5), '75.5');
+  assert.equal(formatScore(74.25), '74.25');
+
+  const ws = createNewStudentEmptyData({
+    userId: 'u2',
+    displayName: 'Student Two',
+    email: 's2@example.com',
+  });
+  ws.exams.medical.records = [
+    { recordId: 'm1', trackId: 'medical', date: '2026-11-01', marks: 74.25 },
+    { recordId: 'm2', trackId: 'medical', date: '2026-12-01', marks: 81.5 },
+  ];
+  const med = getAdmissionTrackViewModel(ws, 'medical', '2026-12-20');
+  assert.equal(med.latestMarks, 81.5);
+  assert.equal(med.averageFormatted, '77.88');
+
+  const cards = getDashboardAdmissionsViewModel(ws, '2026-12-20');
+  assert.equal(ws.exams.medical.maxMarks, 100);
+  assert.equal(ws.exams['dhaka-university'].maxMarks, 60);
+  assert.equal(cards[0].latestMarks, '81.5/100');
+  assert.equal(cards[0].averageMarks, '77.88/100');
+
+  ws.exams['dhaka-university'].records = [
+    { recordId: 'd1', trackId: 'dhaka-university', date: '2026-11-10', marks: 42.5 },
+    { recordId: 'd2', trackId: 'dhaka-university', date: '2026-12-10', marks: 51.25 },
+  ];
+  const updatedCards = getDashboardAdmissionsViewModel(ws, '2026-12-20');
+  assert.equal(updatedCards[1].latestMarks, '51.25/60');
+  assert.equal(updatedCards[1].averageMarks, '46.88/60');
+});
+
 test('Deleting today mission promotes next same-day task or clears Today view', () => {
   const baseRevisions = [
     {
@@ -312,3 +352,79 @@ test('Resetting all revision sessions empties queues, counts, and calendar statu
   assert.equal(vm.weekDays.find((d) => d.isToday)?.status, 'today');
 });
 
+test('universal topics match Physics 1st (10 ch / 68 topics), 8 Science/Math/ICT papers, and chapter-only languages', () => {
+  const byId = Object.fromEntries(UNIVERSAL_ACADEMIC_DATA.subjects.map((s) => [s.subjectId, s]));
+
+  const physics1 = byId['physics-1st'];
+  assert.equal(physics1.chapters.length, 10);
+  const physics1TopicCount = physics1.chapters.reduce((sum, ch) => sum + ch.topics.length, 0);
+  assert.equal(physics1TopicCount, 68);
+  assert.deepEqual(
+    physics1.chapters.map((ch) => ch.topics.length),
+    [5, 7, 6, 9, 6, 7, 6, 6, 9, 7]
+  );
+
+  const topicSubjects = [
+    'physics-1st',
+    'physics-2nd',
+    'chemistry-1st',
+    'chemistry-2nd',
+    'biology-1st',
+    'biology-2nd',
+    'higher-math-1st',
+    'higher-math-2nd',
+    'ict',
+  ];
+  for (const id of topicSubjects) {
+    const subj = byId[id];
+    assert.ok(subj, `Missing subject ${id}`);
+    assert.ok(subj.chapters.every((ch) => ch.topics.length > 0), `${id} should have fixed topics in every chapter`);
+    const total = subj.chapters.reduce((sum, ch) => sum + ch.topics.length, 0);
+    assert.ok(total > 0 && total <= 200, `${id} topic count ${total} must be within Firestore limit`);
+    const uniqueIds = new Set(subj.chapters.flatMap((ch) => ch.topics.map((t) => t.topicId)));
+    assert.equal(uniqueIds.size, total, `${id} topic IDs must be unique`);
+  }
+
+  const languageSubjects = ['bangla-1st', 'bangla-2nd', 'english-1st', 'english-2nd'];
+  for (const id of languageSubjects) {
+    const subj = byId[id];
+    assert.ok(subj, `Missing subject ${id}`);
+    assert.ok(subj.chapters.every((ch) => ch.topics.length === 0), `${id} must be chapter-only`);
+  }
+});
+
+test('getSubjectProgressStats handles universal topics, chapter-only subjects, and ignores custom topic IDs', () => {
+  const ws = createNewStudentEmptyData({
+    userId: 'u-topics',
+    displayName: 'Topic Student',
+    email: 'topics@example.com',
+  });
+
+  const p1 = UNIVERSAL_ACADEMIC_DATA.subjects.find((s) => s.subjectId === 'physics-1st')!;
+  const first3Topics = p1.chapters[0].topics.slice(0, 3).map((t) => t.topicId);
+  ws.subjectProgress['physics-1st'].completedTopicIds = [
+    ...first3Topics,
+    'custom-legacy-topic-999',
+  ];
+
+  const p1Stats = getSubjectProgressStats(ws, 'physics-1st');
+  assert.equal(p1Stats.hasTopics, true);
+  assert.equal(p1Stats.totalChapters, 10);
+  assert.equal(p1Stats.totalTopics, 68);
+  assert.equal(p1Stats.completedTopics, 3);
+  assert.equal(p1Stats.completedTopicIds.length, 3);
+  assert.equal(p1Stats.coveragePercent, 4);
+
+  const b1 = UNIVERSAL_ACADEMIC_DATA.subjects.find((s) => s.subjectId === 'bangla-1st')!;
+  ws.subjectProgress['bangla-1st'].completedChapterIds = b1.chapters
+    .slice(0, 13)
+    .map((ch) => ch.chapterId);
+  ws.subjectProgress['bangla-1st'].completedTopicIds = ['legacy-custom-bangla-topic'];
+
+  const b1Stats = getSubjectProgressStats(ws, 'bangla-1st');
+  assert.equal(b1Stats.hasTopics, false);
+  assert.equal(b1Stats.completedTopics, 0);
+  assert.equal(b1Stats.totalTopics, 0);
+  assert.equal(b1Stats.completedChapters, 13);
+  assert.equal(b1Stats.coveragePercent, 50);
+});

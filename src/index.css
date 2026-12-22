@@ -339,3 +339,109 @@
   }
 }
 
+/* Subject-Adaptive Syllabus Drawer (matches reference design) */
+.subject-hero-surface {
+  background-color: #0B1426;
+  background-image:
+    radial-gradient(ellipse 65% 115% at 92% 0%, rgba(var(--glow-rgb), 0.28) 0%, transparent 62%),
+    radial-gradient(ellipse 55% 105% at 8% 100%, rgba(var(--accent-rgb), 0.36) 0%, transparent 68%),
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+  transition: background-image 300ms ease;
+}
+
+.drawer-shell-shadow {
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 24px 60px -24px rgba(15, 23, 42, 0.16);
+}
+
+.accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 250ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.accordion-body[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.accordion-inner {
+  overflow: hidden;
+}
+
+.syllabus-chevron {
+  transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.syllabus-chevron[data-open="true"] {
+  transform: rotate(180deg);
+}
+
+.ring-progress {
+  transition: stroke-dashoffset 450ms cubic-bezier(0.2, 0, 0, 1), stroke 250ms ease;
+}
+
+.chapter-card {
+  transition: border-color 180ms ease, box-shadow 200ms ease;
+}
+
+.chapter-card:hover {
+  border-color: #CBD5E1;
+}
+
+.chapter-card[data-open="true"] {
+  border-color: var(--accent-border);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 10px 24px -14px rgba(var(--accent-rgb), 0.24);
+}
+
+.chapter-card[data-complete="true"] {
+  border-color: #A7F3D0;
+  background: linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 100%);
+}
+
+.topic-row {
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.topic-row:hover {
+  background-color: #F8FAFC;
+  border-color: #E2E8F0;
+}
+
+@keyframes pulseRow {
+  0% {
+    background-color: var(--accent-soft);
+    border-color: var(--accent-border);
+  }
+  100% {
+    background-color: transparent;
+    border-color: transparent;
+  }
+}
+
+.topic-row[data-pulse="true"],
+.chapter-card[data-pulse="true"] {
+  animation: pulseRow 1100ms ease;
+}
+
+mark.hl {
+  background: #FEF08A;
+  color: #0F172A;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background-color: #CBD5E1;
+  border-radius: 999px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+

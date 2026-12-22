@@ -20,21 +20,31 @@ import {
   createNewStudentEmptyData,
 } from '../data/universalData';
 import type {
+  AdmissionExamProofPayload,
   AdmissionExamScore,
+  AdmissionProofMimeType,
   AdmissionTrackId,
   CollegeExamRecord,
   CustomTopicRecord,
   PaperStatus,
   PotentialMarkHistoryEntry,
   PotentialMarkPaperRecord,
+  PublicAdmissionProofMeta,
   PublicStudentProfile,
   RevisionItemRecord,
   RevisionStatus,
   StudentWorkspaceData,
 } from '../types/studyWorld';
 import {
+  type PreparedProofFile,
+  isAllowedProofMimeType,
+  isSafeProofDataUrl,
+  sanitizeProofFileName,
+} from '../utils/admissionProof';
+import {
   SAFE_ID_PATTERN,
   carryForwardUnchangedWeeklyMarks,
+  clampDecimalMark,
   formatFullAdmissionDate,
   getSaturdayCycleInfo,
   getTodayISO,
@@ -42,6 +52,7 @@ import {
 } from '../utils/calculations';
 import {
   buildPublicProfileSnapshot,
+  getPublicProfileDigest,
   isValidHandle,
   normalizeHandle,
   safeExternalPhotoUrl,
@@ -126,7 +137,7 @@ export async function ensureAndLoadUserWorkspace(user: User): Promise<StudentWor
           userId: uid,
           trackId,
           nextExamDate: null,
-          maxMarks: 100,
+          maxMarks: trackId === 'dhaka-university' ? 60 : 100,
           updatedAt: serverTimestamp(),
         });
       });
@@ -275,18 +286,40 @@ export async function ensureAndLoadUserWorkspace(user: User): Promise<StudentWor
       const tr = d.data() as { trackId: AdmissionTrackId; nextExamDate: string | null; maxMarks: number };
       if (tr.trackId === 'medical' || tr.trackId === 'dhaka-university') {
         workspace.exams[tr.trackId].nextExamDate = tr.nextExamDate || null;
-        workspace.exams[tr.trackId].maxMarks = typeof tr.maxMarks === 'number' ? tr.maxMarks : 100;
+        if (tr.trackId === 'dhaka-university') {
+          const nextMax = typeof tr.maxMarks === 'number' && tr.maxMarks !== 100 ? tr.maxMarks : 60;
+          workspace.exams['dhaka-university'].maxMarks = nextMax;
+          if (tr.maxMarks !== nextMax) {
+            void updateDoc(doc(db, 'users', uid, 'admissionTracks', 'dhaka-university'), {
+              maxMarks: nextMax,
+              updatedAt: serverTimestamp(),
+            }).catch((err) => {
+              console.warn('Could not migrate Dhaka University maxMarks to 60:', err);
+            });
+          }
+        } else {
+          workspace.exams.medical.maxMarks = typeof tr.maxMarks === 'number' ? tr.maxMarks : 100;
+        }
       }
     });
 
     admRecordsSnap.forEach((d) => {
       const rec = d.data() as AdmissionExamScore;
       if (rec.trackId === 'medical' || rec.trackId === 'dhaka-university') {
+        const hasProof = Boolean(rec.hasProof);
         workspace.exams[rec.trackId].records.push({
           recordId: rec.recordId,
           trackId: rec.trackId,
           date: rec.date,
           marks: rec.marks,
+          hasProof,
+          proofName: hasProof && typeof rec.proofName === 'string' ? rec.proofName : null,
+          proofMimeType:
+            hasProof && isAllowedProofMimeType(rec.proofMimeType) ? rec.proofMimeType : null,
+          proofSizeBytes:
+            hasProof && typeof rec.proofSizeBytes === 'number' && rec.proofSizeBytes > 0
+              ? rec.proofSizeBytes
+              : null,
         });
       }
     });
@@ -561,20 +594,207 @@ export async function persistAdmissionNextDate(
 
 export async function persistAddAdmissionRecord(
   userId: string,
-  record: AdmissionExamScore
+  record: AdmissionExamScore,
+  proof?: PreparedProofFile | null,
+  publishPublicProof = false
 ): Promise<void> {
   const path = `users/${userId}/admissionRecords/${record.recordId}`;
   try {
-    await setDoc(doc(db, 'users', userId, 'admissionRecords', record.recordId), {
+    const batch = writeBatch(db);
+    const hasProof = Boolean(proof && isSafeProofDataUrl(proof.dataUrl, proof.mimeType));
+    const safeName = hasProof && proof ? sanitizeProofFileName(proof.fileName, proof.mimeType) : null;
+    const safeSize =
+      hasProof && proof ? Math.min(750_000, Math.max(1, Math.round(proof.sizeBytes))) : null;
+
+    batch.set(doc(db, 'users', userId, 'admissionRecords', record.recordId), {
       userId,
       recordId: record.recordId,
       trackId: record.trackId,
       date: record.date,
-      marks: Math.min(500, Math.max(0, Math.round(record.marks))),
+      marks: clampDecimalMark(record.marks, 500),
+      hasProof,
+      proofName: safeName,
+      proofMimeType: hasProof && proof ? proof.mimeType : null,
+      proofSizeBytes: safeSize,
       createdAt: serverTimestamp(),
     });
+
+    if (hasProof && proof && safeName && safeSize) {
+      const payload = {
+        userId,
+        recordId: record.recordId,
+        trackId: record.trackId,
+        fileName: safeName,
+        mimeType: proof.mimeType,
+        sizeBytes: safeSize,
+        dataUrl: proof.dataUrl,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      batch.set(doc(db, 'users', userId, 'admissionProofs', record.recordId), payload);
+      if (publishPublicProof) {
+        batch.set(doc(db, 'publicProfiles', userId, 'admissionProofs', record.recordId), payload);
+      }
+    }
+
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function persistAttachAdmissionProof(
+  userId: string,
+  record: AdmissionExamScore,
+  proof: PreparedProofFile,
+  publishPublicProof = false
+): Promise<void> {
+  if (!isSafeProofDataUrl(proof.dataUrl, proof.mimeType)) {
+    throw new Error('Proof file failed security validation.');
+  }
+  const safeName = sanitizeProofFileName(proof.fileName, proof.mimeType);
+  const safeSize = Math.min(750_000, Math.max(1, Math.round(proof.sizeBytes)));
+  const path = `users/${userId}/admissionProofs/${record.recordId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', userId, 'admissionRecords', record.recordId), {
+      hasProof: true,
+      proofName: safeName,
+      proofMimeType: proof.mimeType,
+      proofSizeBytes: safeSize,
+    });
+
+    const privProofRef = doc(db, 'users', userId, 'admissionProofs', record.recordId);
+    const existingPriv = await getDoc(privProofRef);
+    if (existingPriv.exists()) {
+      batch.update(privProofRef, {
+        fileName: safeName,
+        mimeType: proof.mimeType,
+        sizeBytes: safeSize,
+        dataUrl: proof.dataUrl,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(privProofRef, {
+        userId,
+        recordId: record.recordId,
+        trackId: record.trackId,
+        fileName: safeName,
+        mimeType: proof.mimeType,
+        sizeBytes: safeSize,
+        dataUrl: proof.dataUrl,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (publishPublicProof) {
+      const pubProofRef = doc(db, 'publicProfiles', userId, 'admissionProofs', record.recordId);
+      const existingPub = await getDoc(pubProofRef);
+      if (existingPub.exists()) {
+        batch.update(pubProofRef, {
+          fileName: safeName,
+          mimeType: proof.mimeType,
+          sizeBytes: safeSize,
+          dataUrl: proof.dataUrl,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(pubProofRef, {
+          userId,
+          recordId: record.recordId,
+          trackId: record.trackId,
+          fileName: safeName,
+          mimeType: proof.mimeType,
+          sizeBytes: safeSize,
+          dataUrl: proof.dataUrl,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function persistRemoveAdmissionProof(
+  userId: string,
+  recordId: string
+): Promise<void> {
+  const path = `users/${userId}/admissionProofs/${recordId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', userId, 'admissionRecords', recordId), {
+      hasProof: false,
+      proofName: null,
+      proofMimeType: null,
+      proofSizeBytes: null,
+    });
+    batch.delete(doc(db, 'users', userId, 'admissionProofs', recordId));
+    batch.delete(doc(db, 'publicProfiles', userId, 'admissionProofs', recordId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function persistDeleteAdmissionRecord(
+  userId: string,
+  recordId: string
+): Promise<void> {
+  const path = `users/${userId}/admissionRecords/${recordId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'users', userId, 'admissionRecords', recordId));
+    batch.delete(doc(db, 'users', userId, 'admissionProofs', recordId));
+    batch.delete(doc(db, 'publicProfiles', userId, 'admissionProofs', recordId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Lazy-loads a single admission exam proof payload ONLY when a user opens it in detail.
+ */
+export async function fetchAdmissionProof(options: {
+  ownerUserId: string;
+  recordId: string;
+  scope: 'private' | 'public';
+}): Promise<AdmissionExamProofPayload | null> {
+  const { ownerUserId, recordId, scope } = options;
+  if (!SAFE_ID_PATTERN.test(ownerUserId) || !SAFE_ID_PATTERN.test(recordId)) {
+    return null;
+  }
+  const ref =
+    scope === 'private'
+      ? doc(db, 'users', ownerUserId, 'admissionProofs', recordId)
+      : doc(db, 'publicProfiles', ownerUserId, 'admissionProofs', recordId);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    const d = snap.data() as Record<string, unknown>;
+    const mimeType = typeof d.mimeType === 'string' && isAllowedProofMimeType(d.mimeType)
+      ? (d.mimeType as AdmissionProofMimeType)
+      : null;
+    const dataUrl = typeof d.dataUrl === 'string' ? d.dataUrl : null;
+    if (!mimeType || !dataUrl || !isSafeProofDataUrl(dataUrl, mimeType)) {
+      return null;
+    }
+    return {
+      recordId: String(d.recordId || recordId),
+      trackId: d.trackId === 'dhaka-university' ? 'dhaka-university' : 'medical',
+      fileName: typeof d.fileName === 'string' ? d.fileName : 'exam-proof',
+      mimeType,
+      sizeBytes: typeof d.sizeBytes === 'number' ? d.sizeBytes : 0,
+      dataUrl,
+    };
+  } catch (error) {
+    console.error('Could not load admission exam proof:', error);
+    throw error;
   }
 }
 
@@ -705,16 +925,47 @@ function mapDocToPublicProfile(raw: Record<string, unknown>): PublicStudentProfi
     medicalRecentMarks: Array.isArray(raw.medicalRecentMarks)
       ? raw.medicalRecentMarks.filter((n): n is number => typeof n === 'number')
       : [],
+    medicalRecords: mapPublicAdmissionRecords(raw.medicalRecords),
     duNextDate: typeof raw.duNextDate === 'string' ? raw.duNextDate : null,
-    duMaxMarks: typeof raw.duMaxMarks === 'number' ? raw.duMaxMarks : 100,
+    duMaxMarks: typeof raw.duMaxMarks === 'number' ? raw.duMaxMarks : 60,
     duLatestMarks: typeof raw.duLatestMarks === 'number' ? raw.duLatestMarks : null,
     duAverageMarks: typeof raw.duAverageMarks === 'number' ? raw.duAverageMarks : null,
     duExamCount: typeof raw.duExamCount === 'number' ? raw.duExamCount : 0,
     duRecentMarks: Array.isArray(raw.duRecentMarks)
       ? raw.duRecentMarks.filter((n): n is number => typeof n === 'number')
       : [],
+    duRecords: mapPublicAdmissionRecords(raw.duRecords),
     updatedAtIso,
   };
+}
+
+function mapPublicAdmissionRecords(rawList: unknown): PublicAdmissionProofMeta[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: PublicAdmissionProofMeta[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    if (typeof r.recordId !== 'string' || typeof r.date !== 'string' || typeof r.marks !== 'number') {
+      continue;
+    }
+    const hasProof = Boolean(r.hasProof);
+    out.push({
+      recordId: r.recordId,
+      date: r.date,
+      marks: r.marks,
+      hasProof,
+      proofName: hasProof && typeof r.proofName === 'string' ? r.proofName : null,
+      proofMimeType:
+        hasProof && typeof r.proofMimeType === 'string' && isAllowedProofMimeType(r.proofMimeType)
+          ? (r.proofMimeType as AdmissionProofMimeType)
+          : null,
+      proofSizeBytes:
+        hasProof && typeof r.proofSizeBytes === 'number' && r.proofSizeBytes > 0
+          ? r.proofSizeBytes
+          : null,
+    });
+  }
+  return out;
 }
 
 export async function persistPublicProfile(workspace: StudentWorkspaceData): Promise<void> {
@@ -723,8 +974,37 @@ export async function persistPublicProfile(workspace: StudentWorkspaceData): Pro
     return;
   }
   const path = `publicProfiles/${snapshot.userId}`;
+  const publicRef = doc(db, 'publicProfiles', snapshot.userId);
   try {
-    await setDoc(doc(db, 'publicProfiles', snapshot.userId), {
+    const existingSnap = await getDoc(publicRef);
+    let handleAlreadyVerifiedOnDoc = false;
+    if (existingSnap.exists()) {
+      const existingData = mapDocToPublicProfile(existingSnap.data() as Record<string, unknown>);
+      if (existingData.handle === snapshot.handle) {
+        if (getPublicProfileDigest(existingData) === getPublicProfileDigest(snapshot)) {
+          return;
+        }
+        handleAlreadyVerifiedOnDoc = true;
+      }
+    }
+
+    if (!handleAlreadyVerifiedOnDoc) {
+      // Avoid spurious permission errors if a sync fires with a stale/unreserved handle
+      const handleSnap = await getDoc(doc(db, 'handles', snapshot.handle));
+      if (!handleSnap.exists()) {
+        console.warn(`Skipping public profile sync: handle @${snapshot.handle} is not reserved yet.`);
+        return;
+      }
+      const handleOwner = (handleSnap.data() as { userId?: string }).userId;
+      if (handleOwner !== snapshot.userId) {
+        console.warn(
+          `Skipping public profile sync: handle @${snapshot.handle} belongs to another account.`
+        );
+        return;
+      }
+    }
+
+    await setDoc(publicRef, {
       ...snapshot,
       updatedAt: serverTimestamp(),
     });
@@ -845,15 +1125,18 @@ export async function persistUpdateStudentProfile(options: {
 
   try {
     await runTransaction(db, async (tx) => {
-      if (normalizedHandle && normalizedHandle !== oldHandle) {
-        const newHandleRef = doc(db, 'handles', normalizedHandle);
-        const existingClaim = await tx.get(newHandleRef);
-        if (existingClaim.exists()) {
-          const ownerId = (existingClaim.data() as { userId?: string }).userId;
-          if (ownerId !== uid) {
-            throw new Error('HANDLE_TAKEN');
-          }
+      const newHandleRef = doc(db, 'handles', normalizedHandle);
+      const existingClaim = await tx.get(newHandleRef);
+      const shouldDeleteOld = Boolean(oldHandle && oldHandle !== normalizedHandle);
+      const oldHandleRef = shouldDeleteOld ? doc(db, 'handles', oldHandle!) : null;
+      const oldSnap = oldHandleRef ? await tx.get(oldHandleRef) : null;
+
+      if (existingClaim.exists()) {
+        const ownerId = (existingClaim.data() as { userId?: string }).userId;
+        if (ownerId !== uid) {
+          throw new Error('HANDLE_TAKEN');
         }
+      } else {
         tx.set(newHandleRef, {
           handle: normalizedHandle,
           userId: uid,
@@ -861,12 +1144,13 @@ export async function persistUpdateStudentProfile(options: {
         });
       }
 
-      if (oldHandle && oldHandle !== normalizedHandle) {
-        const oldHandleRef = doc(db, 'handles', oldHandle);
-        const oldSnap = await tx.get(oldHandleRef);
-        if (oldSnap.exists() && (oldSnap.data() as { userId?: string }).userId === uid) {
-          tx.delete(oldHandleRef);
-        }
+      if (
+        oldHandleRef &&
+        oldSnap &&
+        oldSnap.exists() &&
+        (oldSnap.data() as { userId?: string }).userId === uid
+      ) {
+        tx.delete(oldHandleRef);
       }
 
       tx.update(userRef, {

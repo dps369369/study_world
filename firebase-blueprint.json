@@ -364,8 +364,25 @@
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
         },
         "marks": {
+          "type": "number",
+          "description": "Mock exam score obtained (0-500, supports up to 2 decimal places)."
+        },
+        "hasProof": {
+          "type": "boolean",
+          "description": "Whether an exam proof PDF or image is attached in admissionProofs."
+        },
+        "proofName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Original sanitized filename of the attached proof."
+        },
+        "proofMimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp", "application/pdf"]
+        },
+        "proofSizeBytes": {
           "type": "integer",
-          "description": "Mock exam score obtained (0-500)."
+          "description": "Stored proof payload size in bytes (<= 750000)."
         },
         "createdAt": {
           "type": "string",
@@ -373,6 +390,56 @@
         }
       },
       "required": ["userId", "recordId", "trackId", "date", "marks", "createdAt"]
+    },
+    "AdmissionExamProof": {
+      "title": "AdmissionExamProof",
+      "description": "Lazy-loaded PDF or compressed image proof payload linked to a single admission mock exam record. Never embedded inside summary docs.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackId": {
+          "type": "string",
+          "enum": ["medical", "dhaka-university"]
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp", "application/pdf"]
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "description": "Byte length of the stored file payload (1..750000)."
+        },
+        "dataUrl": {
+          "type": "string",
+          "maxLength": 900000,
+          "description": "Base64 data URL (jpeg, png, webp, or pdf) safely under Firestore's 1 MB document limit."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "recordId", "trackId", "fileName", "mimeType", "sizeBytes", "dataUrl", "createdAt", "updatedAt"]
     },
     "RevisionItem": {
       "title": "RevisionItem",
@@ -503,16 +570,18 @@
         "collegeExams": { "type": "array", "description": "Up to 30 college exam syllabus completion summaries." },
         "medicalNextDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
         "medicalMaxMarks": { "type": "integer" },
-        "medicalLatestMarks": { "type": "integer" },
+        "medicalLatestMarks": { "type": "number" },
         "medicalAverageMarks": { "type": "number" },
         "medicalExamCount": { "type": "integer" },
         "medicalRecentMarks": { "type": "array", "description": "Up to 20 recent Medical mock scores." },
+        "medicalRecords": { "type": "array", "description": "Up to 30 recent Medical mock exam metadata entries (zero file bytes)." },
         "duNextDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
         "duMaxMarks": { "type": "integer" },
-        "duLatestMarks": { "type": "integer" },
+        "duLatestMarks": { "type": "number" },
         "duAverageMarks": { "type": "number" },
         "duExamCount": { "type": "integer" },
         "duRecentMarks": { "type": "array", "description": "Up to 20 recent Dhaka University mock scores." },
+        "duRecords": { "type": "array", "description": "Up to 30 recent Dhaka University mock exam metadata entries (zero file bytes)." },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -588,7 +657,11 @@
     },
     "/users/{userId}/admissionRecords/{recordId}": {
       "schema": { "$ref": "#/entities/AdmissionExamRecord" },
-      "description": "Personal mock exam scores for admission tracks."
+      "description": "Personal mock exam scores for admission tracks with optional lightweight proof metadata."
+    },
+    "/users/{userId}/admissionProofs/{recordId}": {
+      "schema": { "$ref": "#/entities/AdmissionExamProof" },
+      "description": "Owner-only lazy-loaded proof file payload (PDF or compressed image) for an admission exam record."
     },
     "/users/{userId}/revisions/{revisionId}": {
       "schema": { "$ref": "#/entities/RevisionItem" },
@@ -597,6 +670,10 @@
     "/publicProfiles/{userId}": {
       "schema": { "$ref": "#/entities/PublicProfile" },
       "description": "Non-PII academic snapshot (progress, potential marks, exam results) readable strictly by exact lookup (no listing allowed) and writable only by the owner."
+    },
+    "/publicProfiles/{userId}/admissionProofs/{recordId}": {
+      "schema": { "$ref": "#/entities/AdmissionExamProof" },
+      "description": "Publicly readable-on-demand admission exam proof payload (get only, no listing allowed) writable only by the owner."
     },
     "/handles/{handle}": {
       "schema": { "$ref": "#/entities/HandleClaim" },

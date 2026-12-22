@@ -243,14 +243,36 @@ export function getSubjectProgressStats(workspace: StudentWorkspaceData, subject
     completedChapterIds: [],
     completedTopicIds: [],
   };
+  const validChapterIds = new Set(subject.chapters.map((ch) => ch.chapterId));
+  const completedChapterIds = prog.completedChapterIds.filter((id) => validChapterIds.has(id));
   const totalChapters = subject.chapters.length;
-  const completedChapters = prog.completedChapterIds.length;
+  const completedChapters = completedChapterIds.length;
+
+  const validTopicIds = new Set<string>();
+  for (const ch of subject.chapters) {
+    for (const t of ch.topics) {
+      validTopicIds.add(t.topicId);
+    }
+  }
+  const hasTopics = validTopicIds.size > 0;
+  const totalTopics = validTopicIds.size;
+  const completedTopicIds = prog.completedTopicIds.filter((id) => validTopicIds.has(id));
+  const completedTopics = completedTopicIds.length;
+
+  const coveragePercent =
+    hasTopics && totalTopics > 0 && completedTopics > 0
+      ? calculateCoveragePercent(completedTopics, totalTopics)
+      : calculateCoveragePercent(completedChapters, totalChapters);
+
   return {
+    hasTopics,
     completedChapters,
     totalChapters,
-    completedChapterIds: prog.completedChapterIds,
-    completedTopicIds: prog.completedTopicIds,
-    coveragePercent: calculateCoveragePercent(completedChapters, totalChapters),
+    completedTopics,
+    totalTopics,
+    completedChapterIds,
+    completedTopicIds,
+    coveragePercent,
   };
 }
 
@@ -353,11 +375,7 @@ export function getAdmissionTrackViewModel(
   const latestMarks = count ? sortedExams[count - 1].marks : null;
   const averageMarks = count ? sortedExams.reduce((acc, r) => acc + r.marks, 0) / count : null;
   const averageFormatted =
-    averageMarks === null
-      ? '—'
-      : Number.isInteger(averageMarks)
-      ? String(averageMarks)
-      : averageMarks.toFixed(1);
+    averageMarks === null ? '—' : formatScore(Math.round(averageMarks * 100) / 100);
   const remainingDays = trackData.nextExamDate
     ? computeRemainingDays(trackData.nextExamDate, todayIso)
     : null;
@@ -386,7 +404,7 @@ export function getDashboardAdmissionsViewModel(workspace: StudentWorkspaceData,
       id: 'medical' as const,
       title: 'Medical',
       averageMarks: med.averageMarks !== null ? `${med.averageFormatted}/${med.maxMarks}` : null,
-      latestMarks: med.latestMarks !== null ? `${med.latestMarks}/${med.maxMarks}` : null,
+      latestMarks: med.latestMarks !== null ? `${formatScore(med.latestMarks)}/${med.maxMarks}` : null,
       nextExamDate: med.nextExamDate ? formatFullAdmissionDate(med.nextExamDate) : null,
       icon: 'medical_services',
       iconBg: 'bg-emerald-50',
@@ -397,7 +415,7 @@ export function getDashboardAdmissionsViewModel(workspace: StudentWorkspaceData,
       id: 'dhaka-university' as const,
       title: 'Dhaka University',
       averageMarks: du.averageMarks !== null ? `${du.averageFormatted}/${du.maxMarks}` : null,
-      latestMarks: du.latestMarks !== null ? `${du.latestMarks}/${du.maxMarks}` : null,
+      latestMarks: du.latestMarks !== null ? `${formatScore(du.latestMarks)}/${du.maxMarks}` : null,
       nextExamDate: du.nextExamDate ? formatFullAdmissionDate(du.nextExamDate) : null,
       icon: 'account_balance',
       iconBg: 'bg-blue-50',
@@ -587,6 +605,25 @@ export function buildWavePath(width: number, centerY: number, amplitude = 3.2, w
 
 export function clampMark(raw: number): number {
   return Math.min(100, Math.max(0, Math.round(raw)));
+}
+
+/**
+ * Clamps a mark to [0, maxVal] while preserving up to 2 decimal places (e.g. 74.25).
+ */
+export function clampDecimalMark(raw: number, maxVal = 100): number {
+  if (!Number.isFinite(raw)) return 0;
+  const rounded = Math.round(raw * 100) / 100;
+  return Math.min(maxVal, Math.max(0, rounded));
+}
+
+/**
+ * Formats integer or decimal scores cleanly without trailing zeros (75 -> "75", 75.50 -> "75.5", 75.25 -> "75.25").
+ */
+export function formatScore(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  const rounded = Math.round(value * 100) / 100;
+  if (Number.isInteger(rounded)) return String(rounded);
+  return String(rounded);
 }
 
 export function sanitizeText(value: string, maxLength: number): string {

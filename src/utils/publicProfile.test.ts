@@ -36,8 +36,8 @@ test('buildPublicProfileSnapshot excludes PII, includes handle, and preserves nu
     },
   ];
   ws.exams.medical.records = [
-    { recordId: 'm1', trackId: 'medical', date: '2026-12-01', marks: 72 },
-    { recordId: 'm2', trackId: 'medical', date: '2026-12-10', marks: 81 },
+    { recordId: 'm1', trackId: 'medical', date: '2026-12-01', marks: 72.25 },
+    { recordId: 'm2', trackId: 'medical', date: '2026-12-10', marks: 81.5 },
   ];
 
   const snap = buildPublicProfileSnapshot(ws);
@@ -53,9 +53,9 @@ test('buildPublicProfileSnapshot excludes PII, includes handle, and preserves nu
   assert.equal(snap.collegeExams[0].completed, 1);
   assert.equal(snap.collegeExams[0].total, 2);
   assert.equal(snap.collegeExams[0].percent, 50);
-  assert.equal(snap.medicalLatestMarks, 81);
-  assert.equal(snap.medicalAverageMarks, 76.5);
-  assert.deepEqual(snap.medicalRecentMarks, [72, 81]);
+  assert.equal(snap.medicalLatestMarks, 81.5);
+  assert.equal(snap.medicalAverageMarks, 76.88);
+  assert.deepEqual(snap.medicalRecentMarks, [72.25, 81.5]);
 });
 
 test('normalizeHandle and isValidHandle enforce unique user ID constraints', () => {

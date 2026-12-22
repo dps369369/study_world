@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study World — Subject-Adaptive Syllabus Drawer Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          boxShadow: {
+            shell: '0 2px 6px rgba(15, 23, 42, 0.04), 0 24px 60px -24px rgba(15, 23, 42, 0.16)',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      --accent: #1D4ED8;
+      --accent-soft: #EFF6FF;
+      --accent-glow: #38BDF8;
+      --accent-ring: #38BDF8;
+      --accent-border: #BFDBFE;
+      --accent-rgb: 29, 78, 216;
+      --glow-rgb: 56, 189, 248;
+    }
+
+    .hero-surface {
+      background-color: #0B1426;
+      background-image:
+        radial-gradient(ellipse 65% 115% at 92% 0%, rgba(var(--glow-rgb), 0.28) 0%, transparent 62%),
+        radial-gradient(ellipse 55% 105% at 8% 100%, rgba(var(--accent-rgb), 0.36) 0%, transparent 68%),
+        linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+      transition: background-image 300ms ease;
+    }
+
+    .accordion-body {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 250ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .accordion-body[data-open="true"] {
+      grid-template-rows: 1fr;
+    }
+    .accordion-inner {
+      overflow: hidden;
+    }
+    .chevron {
+      transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .chevron[data-open="true"] {
+      transform: rotate(180deg);
+    }
+    .ring-progress {
+      transition: stroke-dashoffset 450ms cubic-bezier(0.2, 0, 0, 1), stroke 250ms ease;
+    }
+    .chapter-card {
+      transition: border-color 180ms ease, box-shadow 200ms ease;
+    }
+    .chapter-card:hover {
+      border-color: #CBD5E1;
+    }
+    .chapter-card[data-open="true"] {
+      border-color: var(--accent-border);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 10px 24px -14px rgba(var(--accent-rgb), 0.24);
+    }
+    .chapter-card[data-complete="true"] {
+      border-color: #A7F3D0;
+      background: linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 100%);
+    }
+    .topic-row {
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+    .topic-row:hover {
+      background-color: #F8FAFC;
+      border-color: #E2E8F0;
+    }
+    .topic-row[data-pulse="true"] {
+      animation: pulseRow 1100ms ease;
+    }
+    @keyframes pulseRow {
+      0% { background-color: var(--accent-soft); border-color: var(--accent-border); }
+      100% { background-color: transparent; border-color: transparent; }
+    }
+    mark.hl {
+      background: #FEF08A;
+      color: #0F172A;
+      border-radius: 4px;
+      padding: 0 2px;
+    }
+    .thin-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background-color: #CBD5E1;
+      border-radius: 999px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .subject-pill {
+      transition: all 180ms ease;
+    }
+  </style>
+</head>
+<body class="bg-[#EEF2F8] text-slate-900 font-sans min-h-screen flex flex-col items-center justify-start px-3 py-5 sm:px-6 sm:py-8 gap-4">
+
+  <!-- Subject Switcher Bar (mirrors clicking subject cards in Study World) -->
+  <nav
+    id="subject-switcher"
+    class="w-full max-w-4xl flex items-center gap-2 overflow-x-auto pb-1"
+    aria-label="Preview different subjects"
+  ></nav>
+
+  <!-- Main Subject-Adaptive Drawer Shell -->
+  <section
+    id="drawer-card"
+    class="w-full max-w-4xl bg-white rounded-[26px] border border-slate-200 shadow-shell overflow-hidden"
+    aria-label="Subject Syllabus Drawer"
+  >
+    <!-- Dynamic Dark Command Hero Header -->
+    <div class="hero-surface px-6 pt-6 pb-5 sm:px-8 sm:pt-7 sm:pb-6 text-white">
+      <div class="flex items-start justify-between gap-4">
+        <div class="flex items-center gap-4 min-w-0">
+          <!-- Subject Icon Badge -->
+          <div
+            id="hero-icon-box"
+            class="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm flex items-center justify-center shrink-0"
+          ></div>
+
+          <div class="min-w-0">
+            <span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em]" style="color: var(--accent-glow);">
+              <span class="w-1.5 h-1.5 rounded-full" style="background-color: var(--accent-glow);"></span>
+              <span id="hero-eyebrow">Universal Syllabus &middot; HSC</span>
+            </span>
+            <h1 id="hero-title" class="text-xl sm:text-2xl font-extrabold tracking-tight text-white truncate mt-0.5">
+              Physics 1st Paper
+            </h1>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 shrink-0">
+          <!-- Animated Radial Progress Ring -->
+          <div class="relative w-14 h-14 flex items-center justify-center" aria-label="Overall progress">
+            <svg class="w-14 h-14 -rotate-90" viewBox="0 0 56 56">
+              <circle cx="28" cy="28" r="23" stroke="rgba(255,255,255,0.14)" stroke-width="5" fill="none" />
+              <circle
+                id="hero-ring"
+                class="ring-progress"
+                cx="28" cy="28" r="23"
+                stroke="#38BDF8"
+                stroke-width="5"
+                stroke-linecap="round"
+                fill="none"
+                stroke-dasharray="144.51"
+                stroke-dashoffset="144.51"
+              />
+            </svg>
+            <span id="hero-pct" class="absolute text-xs font-extrabold tabular-nums text-white">0%</span>
+          </div>
+
+          <button
+            id="close-btn"
+            type="button"
+            class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white transition cursor-pointer"
+            aria-label="Close syllabus drawer"
+            title="Reset demo view"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact Stats Strip + Next Up Shortcut -->
+      <div class="mt-5 flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <div class="px-3.5 py-2 rounded-xl bg-white/[0.07] border border-white/10">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-300/80">Chapters</div>
+            <div id="stat-chapters" class="text-sm font-extrabold tabular-nums text-white mt-0.5">0 / 10</div>
+          </div>
+          <div id="stat-topics-card" class="px-3.5 py-2 rounded-xl bg-white/[0.07] border border-white/10">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-300/80">Topics</div>
+            <div id="stat-topics" class="text-sm font-extrabold tabular-nums text-white mt-0.5">0 / 68</div>
+          </div>
+          <div class="px-3.5 py-2 rounded-xl bg-white/[0.07] border border-white/10">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-300/80">Remaining</div>
+            <div id="stat-remaining" class="text-sm font-extrabold tabular-nums mt-0.5" style="color: var(--accent-glow);">68 left</div>
+          </div>
+        </div>
+
+        <button
+          id="next-up-btn"
+          type="button"
+          class="group inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-left transition cursor-pointer max-w-full sm:max-w-[270px]"
+          style="background-color: rgba(var(--glow-rgb), 0.16); border-color: rgba(var(--glow-rgb), 0.34);"
+        >
+          <div class="min-w-0">
+            <div class="text-[10px] font-bold uppercase tracking-wider" style="color: var(--accent-glow);">Next up</div>
+            <div id="next-up-label" class="text-xs font-bold text-white truncate">Foundations of Physics</div>
+          </div>
+          <svg class="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5" style="color: var(--accent-glow);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14M13 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Control Toolbar (Search + Filter + Expand All) -->
+    <div class="px-5 py-3.5 sm:px-7 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+      <div class="relative flex-1 min-w-[200px] max-w-sm">
+        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M21 21l-4.35-4.35" />
+        </svg>
+        <input
+          id="search-input"
+          type="text"
+          placeholder="Search chapters or topics..."
+          class="w-full rounded-full bg-white border border-slate-200 pl-9 pr-8 py-1.5 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none transition"
+        />
+        <button
+          id="search-clear"
+          type="button"
+          class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-900 text-sm leading-none cursor-pointer"
+          aria-label="Clear search"
+        >&times;</button>
+      </div>
+
+      <div class="flex items-center gap-3 flex-wrap">
+        <div class="inline-flex items-center p-1 rounded-full bg-slate-200/70" role="tablist" aria-label="Filter chapters">
+          <button type="button" data-filter="all" class="filter-btn px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer">All</button>
+          <button type="button" data-filter="remaining" class="filter-btn px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer">Remaining</button>
+          <button type="button" data-filter="done" class="filter-btn px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer">Done</button>
+        </div>
+
+        <button
+          id="toggle-all-btn"
+          type="button"
+          class="text-[11px] font-bold text-slate-500 hover:text-slate-900 transition cursor-pointer whitespace-nowrap"
+        >
+          Expand all
+        </button>
+      </div>
+    </div>
+
+    <!-- Floating Chapter Cards List -->
+    <div
+      id="chapters-list"
+      class="p-4 sm:p-6 bg-[#F6F8FC] flex flex-col gap-3 max-h-[540px] overflow-y-auto thin-scroll"
+    ></div>
+
+    <!-- Empty Filter / Search State -->
+    <div id="empty-state" class="hidden px-6 py-14 bg-[#F6F8FC] text-center">
+      <p id="empty-title" class="text-sm font-bold text-slate-900">No matching chapters</p>
+      <p id="empty-sub" class="text-xs font-medium text-slate-500 mt-1">Try another keyword or switch filters.</p>
+    </div>
+  </section>
+
+  <!-- Subtle Demo Caption -->
+  <p class="text-[11px] font-medium text-slate-500 text-center max-w-2xl">
+    Standalone demo showing Study World&rsquo;s subject-adaptive hero header, fixed universal chapters + demo topics (no user-added topics), and chapter-only mode for Bangla &amp; English.
+  </p>
+
+  <script>
+    // Subject SVG Icons
+    const ICONS = {
+      physics: `<svg class="w-6 h-6" style="color:var(--accent-glow)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.2"/><ellipse cx="12" cy="12" rx="10" ry="4.2"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(120 12 12)"/></svg>`,
+      chemistry: `<svg class="w-6 h-6" style="color:var(--accent-glow)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6.5L4.5 19A1.5 1.5 0 0 0 5.8 21h12.4a1.5 1.5 0 0 0 1.3-2L14 9.5V3"/><path d="M7 15h10"/></svg>`,
+      biology: `<svg class="w-6 h-6" style="color:var(--accent-glow)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18h8M3 22h18M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/></svg>`,
+      math: `<svg class="w-6 h-6" style="color:var(--accent-glow)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></svg>`,
+      ict: `<svg class="w-6 h-6" style="color:var(--accent-glow)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="m9 9-2 2 2 2M15 9l2 2-2 2"/></svg>`,
+      language: `<svg class="w-6 h-6" style="color:var(--accent-glow)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M9 7h6M9 11h4"/></svg>`,
+    };
+
+    // Mirrors UNIVERSAL_ACADEMIC_DATA.subjects structure from Study World index.html
+    const DEMO_SUBJECTS = [
+      {
+        subjectId: 'physics-1st',
+        shortName: 'Physics 1st',
+        name: 'Physics 1st Paper',
+        group: 'Science',
+        icon: 'physics',
+        accentColor: '#1D4ED8',
+        accentRgb: '29, 78, 216',
+        glowColor: '#38BDF8',
+        glowRgb: '56, 189, 248',
+        softBg: '#EFF6FF',
+        borderTint: '#BFDBFE',
+        chapters: [
+          { chapterId: 'physics-1st-ch-01', num: '01', title: 'Physical World and Measurement', topics: ['Foundations of Physics', 'Physical Quantities and Units', 'Dimensional Analysis', 'Measurement and Measuring Instruments', 'Errors and Measurement Precision'] },
+          { chapterId: 'physics-1st-ch-02', num: '02', title: 'Vector', topics: ['Fundamentals and Types of Vectors', 'Vector Addition and Subtraction', 'Vector Resolution and Components', 'Scalar Product (Dot Product)', 'Vector Product (Cross Product)', 'Basic Calculus', 'Vector Calculus'] },
+          { chapterId: 'physics-1st-ch-03', num: '03', title: 'Kinematics', topics: ['Reference Frames and Relative Motion', 'Linear Motion and Equations of Motion', 'Motion Graphs', 'Free Fall and Vertical Motion', 'Projectile Motion', 'Circular Motion'] },
+          { chapterId: 'physics-1st-ch-04', num: '04', title: 'Newtonian Mechanics', topics: ['Force and Fundamental Forces', "Newton's Laws of Motion", 'Linear Momentum and Its Conservation', 'Rotational Motion and Moment of Inertia', 'Torque and Rotational Dynamics', 'Angular Momentum and Its Conservation', 'Centripetal and Centrifugal Forces', 'Collision', 'Friction'] },
+          { chapterId: 'physics-1st-ch-05', num: '05', title: 'Work, Energy and Power', topics: ['Work Done by Constant and Variable Forces', 'Work Done Against Elastic and Gravitational Forces', 'Kinetic Energy and Potential Energy', 'Conservative and Non-conservative Forces', 'Conservation of Energy', 'Power and Efficiency'] },
+          { chapterId: 'physics-1st-ch-06', num: '06', title: 'Gravitation and Gravity', topics: ["Newton's Law of Gravitation", "Kepler's Laws of Planetary Motion", 'Gravity and Variation of Gravitational Acceleration', 'Centre of Gravity', 'Gravitational Field and Potential', 'Artificial Satellites and Orbital Motion', 'Escape Velocity'] },
+          { chapterId: 'physics-1st-ch-07', num: '07', title: 'Structural Properties of Matter', topics: ['Intermolecular Forces and Molecular Bonding', 'Elasticity, Stress and Strain', 'Fluid Flow and Viscosity', "Stokes' Law and Terminal Velocity", 'Surface Tension and Surface Energy', 'Angle of Contact and Capillarity'] },
+          { chapterId: 'physics-1st-ch-08', num: '08', title: 'Periodic Motion', topics: ['Fundamentals of Periodic Motion', 'Simple Harmonic Motion and Its Equations', 'Energy in Simple Harmonic Motion', 'Spring–Mass Oscillation', 'Simple Pendulum', 'Relationship Between SHM and Circular Motion'] },
+          { chapterId: 'physics-1st-ch-09', num: '09', title: 'Waves', topics: ['Fundamentals and Types of Waves', 'Progressive Waves and Wave Equations', 'Superposition and Standing Waves', 'Free Vibration, Forced Vibration and Resonance', 'Wave Intensity and Sound Intensity Level', 'Beats', 'Musical Sound, Harmonics and Musical Scales', 'Vibration of Stretched Strings', 'Vibration of Air Columns and Organ Pipes'] },
+          { chapterId: 'physics-1st-ch-10', num: '10', title: 'Ideal Gas and Kinetic Theory', topics: ['Gas Laws and Ideal Gas Equation', 'Kinetic Theory and Molecular Pressure', 'Molecular Speeds and Kinetic Energy', 'Mean Free Path', 'Degrees of Freedom and Equipartition of Energy', 'Vapour and Vapour Pressure', 'Humidity and Dew Point'] },
+        ],
+      },
+      {
+        subjectId: 'chemistry-1st',
+        shortName: 'Chemistry 1st',
+        name: 'Chemistry 1st Paper',
+        group: 'Science',
+        icon: 'chemistry',
+        accentColor: '#7C3AED',
+        accentRgb: '124, 58, 237',
+        glowColor: '#C4B5FD',
+        glowRgb: '196, 181, 253',
+        softBg: '#F5F3FF',
+        borderTint: '#DDD6FE',
+        chapters: [
+          { chapterId: 'chemistry-1st-ch-01', num: '01', title: 'Safe Use of Laboratory', topics: ['Lab Safety Rules & Equipment', 'Chemical Hazard Symbols', 'Glassware Handling & Precision', 'Waste Disposal Fundamentals'] },
+          { chapterId: 'chemistry-1st-ch-02', num: '02', title: 'Qualitative Chemistry', topics: ['Atomic Models & Quantum Numbers', 'Electronic Configuration', 'Spectrum & Rydberg Equation', 'Solubility Product & Salt Analysis'] },
+          { chapterId: 'chemistry-1st-ch-03', num: '03', title: 'Periodic Properties & Bonding', topics: ['Periodic Trends & Properties', 'Hybridization & Molecular Shape', 'Covalent & Ionic Bonding', 'Intermolecular Forces & H-Bonding'] },
+          { chapterId: 'chemistry-1st-ch-04', num: '04', title: 'Chemical Changes', topics: ['Rate of Reaction & Collision Theory', 'Chemical Equilibrium & Kp/Kc', 'Acid-Base Theories & pH Scale', 'Thermochemistry & Hess Law'] },
+          { chapterId: 'chemistry-1st-ch-05', num: '05', title: 'Vocational Chemistry', topics: ['Food Preservation Methods', 'Suspension, Colloid & Emulsion', 'Soaps, Detergents & Cleansing Action'] },
+        ],
+      },
+      {
+        subjectId: 'biology-1st',
+        shortName: 'Biology 1st',
+        name: 'Biology 1st Paper',
+        group: 'Science',
+        icon: 'biology',
+        accentColor: '#059669',
+        accentRgb: '5, 150, 105',
+        glowColor: '#6EE7B7',
+        glowRgb: '110, 231, 183',
+        softBg: '#ECFDF5',
+        borderTint: '#A7F3D0',
+        chapters: [
+          { chapterId: 'biology-1st-ch-01', num: '01', title: 'Cell & Its Structure', topics: ['Prokaryotic vs Eukaryotic Cell', 'Cell Wall & Plasma Membrane', 'Mitochondria & Plastids', 'Nucleus, DNA & RNA Overview'] },
+          { chapterId: 'biology-1st-ch-02', num: '02', title: 'Cell Division', topics: ['Amitosis & Mitosis Stages', 'Meiosis I & II Overview', 'Crossing Over & Significance'] },
+          { chapterId: 'biology-1st-ch-03', num: '03', title: 'Cell Chemistry', topics: ['Carbohydrates Classification', 'Amino Acids & Proteins', 'Lipids & Enzymes'] },
+          { chapterId: 'biology-1st-ch-04', num: '04', title: 'Microorganisms', topics: ['Virus Structure & Multiplication', 'Bacteria Characteristics', 'Malaria Parasite Life Cycle'] },
+          { chapterId: 'biology-1st-ch-05', num: '05', title: 'Algae & Fungi', topics: ['Ulothrix Structure & Reproduction', 'Agaricus Identification', 'Lichens & Economic Importance'] },
+          { chapterId: 'biology-1st-ch-06', num: '06', title: 'Bryophyta & Pteridophyta', topics: ['Riccia Characteristics', 'Pteris Life Cycle'] },
+          { chapterId: 'biology-1st-ch-07', num: '07', title: 'Gymnosperms & Angiosperms', topics: ['Cycas Structure', 'Poaceae & Malvaceae Families'] },
+          { chapterId: 'biology-1st-ch-08', num: '08', title: 'Tissue & Tissue System', topics: ['Meristematic & Permanent Tissues', 'Vascular Bundles & Anatomy'] },
+          { chapterId: 'biology-1st-ch-09', num: '09', title: 'Plant Physiology', topics: ['Absorption & Transpiration', 'Photosynthesis (Light & Dark)', 'Respiration & Glycolysis'] },
+          { chapterId: 'biology-1st-ch-10', num: '10', title: 'Plant Reproduction', topics: ['Pollination & Fertilization', 'Parthenogenesis & Hybridization'] },
+          { chapterId: 'biology-1st-ch-11', num: '11', title: 'Biotechnology', topics: ['Tissue Culture Basics', 'Recombinant DNA Technology', 'GMO Applications'] },
+          { chapterId: 'biology-1st-ch-12', num: '12', title: 'Environment, Distribution & Conservation', topics: ['Ecological Adaptations', 'Biodiversity Conservation'] },
+        ],
+      },
+      {
+        subjectId: 'higher-math-1st',
+        shortName: 'Math 1st',
+        name: 'Higher Math 1st Paper',
+        group: 'Science',
+        icon: 'math',
+        accentColor: '#0F766E',
+        accentRgb: '15, 118, 110',
+        glowColor: '#5EEAD4',
+        glowRgb: '94, 234, 212',
+        softBg: '#F0FDFA',
+        borderTint: '#99F6E4',
+        chapters: [
+          { chapterId: 'higher-math-1st-ch-01', num: '01', title: 'Matrices & Determinants', topics: ['Types of Matrices & Operations', 'Determinants & Properties', 'Inverse Matrix & Linear Systems'] },
+          { chapterId: 'higher-math-1st-ch-02', num: '02', title: 'Vectors', topics: ['Vector Algebra Basics', 'Dot & Cross Product Applications'] },
+          { chapterId: 'higher-math-1st-ch-03', num: '03', title: 'Straight Lines', topics: ['Distance & Section Formula', 'Slope & Equations of Lines', 'Angle Between Two Lines'] },
+          { chapterId: 'higher-math-1st-ch-04', num: '04', title: 'Circles', topics: ['Standard & General Equations', 'Tangents & Normals to Circles'] },
+          { chapterId: 'higher-math-1st-ch-05', num: '05', title: 'Permutations & Combinations', topics: ['Counting Principles & Factorial', 'Permutations with Restrictions', 'Combinations & Selection'] },
+          { chapterId: 'higher-math-1st-ch-06', num: '06', title: 'Trigonometric Ratios', topics: ['Radian Measure & Arc Length', 'Graphs of Trig Functions'] },
+          { chapterId: 'higher-math-1st-ch-07', num: '07', title: 'Associated Angles', topics: ['Compound Angle Identities', 'Multiple & Sub-multiple Angles', 'Triangle Identities'] },
+          { chapterId: 'higher-math-1st-ch-08', num: '08', title: 'Functions & Graphs', topics: ['Domain, Range & Types', 'Composite & Inverse Functions'] },
+          { chapterId: 'higher-math-1st-ch-09', num: '09', title: 'Differentiation', topics: ['Limits & Continuity', 'Standard Derivatives & Chain Rule', 'Maxima & Minima'] },
+          { chapterId: 'higher-math-1st-ch-10', num: '10', title: 'Integration', topics: ['Indefinite Integrals & Substitution', 'Definite Integrals & Area Under Curve'] },
+        ],
+      },
+      {
+        subjectId: 'ict',
+        shortName: 'ICT',
+        name: 'ICT',
+        group: 'Core',
+        icon: 'ict',
+        accentColor: '#0E7490',
+        accentRgb: '14, 116, 144',
+        glowColor: '#67E8F9',
+        glowRgb: '103, 232, 249',
+        softBg: '#ECFEFF',
+        borderTint: '#A5F3FC',
+        chapters: [
+          { chapterId: 'ict-ch-01', num: '01', title: 'World & Bangladesh Perspective', topics: ['Global Village & ICT Impact', 'AI, Robotics & VR Overview', 'Biometrics & Nanotechnology'] },
+          { chapterId: 'ict-ch-02', num: '02', title: 'Communication Systems & Networking', topics: ['Transmission Modes & Media', 'Network Topologies & Devices', 'Cloud Computing & Mobile Gen'] },
+          { chapterId: 'ict-ch-03', num: '03', title: 'Number Systems & Digital Devices', topics: ['Binary, Octal & Hex Conversions', "2's Complement & Binary Arithmetic", 'Logic Gates, Boolean Algebra & Adders'] },
+          { chapterId: 'ict-ch-04', num: '04', title: 'Web Design & HTML', topics: ['Website Structure & URLs', 'HTML Tags, Tables & Links', 'Publishing a Static Website'] },
+          { chapterId: 'ict-ch-05', num: '05', title: 'Programming Language (C)', topics: ['Algorithms & Flowcharts', 'Variables, Loops & Conditionals', 'Arrays & Functions in C'] },
+          { chapterId: 'ict-ch-06', num: '06', title: 'Database Management System', topics: ['Relational Model & Keys', 'SQL Queries & Relationships', 'Database Security'] },
+        ],
+      },
+      // Language subjects: NO topics — chapters only!
+      {
+        subjectId: 'bangla-1st',
+        shortName: 'Bangla 1st',
+        name: 'Bangla 1st Paper',
+        group: 'Language · Chapter Only',
+        icon: 'language',
+        accentColor: '#BE123C',
+        accentRgb: '190, 18, 60',
+        glowColor: '#FDA4AF',
+        glowRgb: '253, 164, 175',
+        softBg: '#FFF1F2',
+        borderTint: '#FECDD3',
+        chapters: [
+          { chapterId: 'bangla-1st-ch-01', num: '01', title: 'গদ্য: বাঙ্গালার নব্য লেখকদিগের প্রতি নিবেদন', topics: [] },
+          { chapterId: 'bangla-1st-ch-02', num: '02', title: 'গদ্য: অপরিচিতা — রবীন্দ্রনাথ ঠাকুর', topics: [] },
+          { chapterId: 'bangla-1st-ch-03', num: '03', title: 'গদ্য: সাহিত্যে খেলা — প্রমথ চৌধুরী', topics: [] },
+          { chapterId: 'bangla-1st-ch-04', num: '04', title: 'গদ্য: বিলাসী — শরৎচন্দ্র চট্টোপাধ্যায়', topics: [] },
+          { chapterId: 'bangla-1st-ch-05', num: '05', title: 'গদ্য: অর্ধাঙ্গী — রোকেয়া সাখাওয়াত হোসেন', topics: [] },
+          { chapterId: 'bangla-1st-ch-06', num: '06', title: 'গদ্য: যৌবনের গান — কাজী নজরুল ইসলাম', topics: [] },
+          { chapterId: 'bangla-1st-ch-07', num: '07', title: 'গদ্য: জীবন ও বৃক্ষ — মোতাহের হোসেন চৌধুরী', topics: [] },
+          { chapterId: 'bangla-1st-ch-08', num: '08', title: 'গদ্য: গন্তব্য কাবুল — সৈয়দ মুজতবা আলী', topics: [] },
+          { chapterId: 'bangla-1st-ch-09', num: '09', title: 'গদ্য: মাসি-পিসি — মানিক বন্দ্যোপাধ্যায়', topics: [] },
+          { chapterId: 'bangla-1st-ch-10', num: '10', title: 'কবিতা: সোনার তরী — রবীন্দ্রনাথ ঠাকুর', topics: [] },
+          { chapterId: 'bangla-1st-ch-11', num: '11', title: 'কবিতা: বিদ্রোহী — কাজী নজরুল ইসলাম', topics: [] },
+          { chapterId: 'bangla-1st-ch-12', num: '12', title: 'উপন্যাস: লালসালু — সৈয়দ ওয়ালীউল্লাহ', topics: [] },
+        ],
+      },
+      {
+        subjectId: 'english-1st',
+        shortName: 'English 1st',
+        name: 'English 1st Paper',
+        group: 'Language · Chapter Only',
+        icon: 'language',
+        accentColor: '#B45309',
+        accentRgb: '180, 83, 9',
+        glowColor: '#FCD34D',
+        glowRgb: '252, 211, 77',
+        softBg: '#FFFBEB',
+        borderTint: '#FDE68A',
+        chapters: [
+          { chapterId: 'english-1st-ch-01', num: '01', title: 'Q1: Multiple Choice Questions (MCQ) (5)', topics: [] },
+          { chapterId: 'english-1st-ch-02', num: '02', title: 'Q2: Short Answer Questions (10)', topics: [] },
+          { chapterId: 'english-1st-ch-03', num: '03', title: 'Q3: Information Transfer / Flow Chart (10)', topics: [] },
+          { chapterId: 'english-1st-ch-04', num: '04', title: 'Q4: Summarizing (10)', topics: [] },
+          { chapterId: 'english-1st-ch-05', num: '05', title: 'Q5: Cloze Test with Clues (5)', topics: [] },
+          { chapterId: 'english-1st-ch-06', num: '06', title: 'Q6: Cloze Test Without Clues (10)', topics: [] },
+          { chapterId: 'english-1st-ch-07', num: '07', title: 'Q7: Rearranging Jumbled Sentences (10)', topics: [] },
+          { chapterId: 'english-1st-ch-08', num: '08', title: 'Q8: Paragraph Writing (10)', topics: [] },
+          { chapterId: 'english-1st-ch-09', num: '09', title: 'Q9: Completing a Story (7)', topics: [] },
+          { chapterId: 'english-1st-ch-10', num: '10', title: 'Q10: Informal Letters / Emails (5)', topics: [] },
+          { chapterId: 'english-1st-ch-11', num: '11', title: 'Q11: Analyzing Maps / Graphs / Charts (10)', topics: [] },
+          { chapterId: 'english-1st-ch-12', num: '12', title: 'Q12: Appreciating Short Stories / Poems (8)', topics: [] },
+        ],
+      },
+    ];
+
+    // Mirrors student.subjectProgress[subjectId] structure in Study World
+    const subjectProgress = {};
+    DEMO_SUBJECTS.forEach((s) => {
+      subjectProgress[s.subjectId] = { completedChapterIds: [], completedTopicIds: [] };
+    });
+    // Seed a little realistic demo progress on Physics 1st so the preview shines right away
+    subjectProgress['physics-1st'].completedTopicIds.push(
+      'physics-1st-ch-01-t-01',
+      'physics-1st-ch-01-t-02',
+      'physics-1st-ch-01-t-03'
+    );
+    subjectProgress['chemistry-1st'].completedTopicIds.push(
+      'chemistry-1st-ch-01-t-01',
+      'chemistry-1st-ch-01-t-02',
+      'chemistry-1st-ch-01-t-03',
+      'chemistry-1st-ch-01-t-04'
+    );
+    subjectProgress['chemistry-1st'].completedChapterIds.push('chemistry-1st-ch-01');
+    subjectProgress['bangla-1st'].completedChapterIds.push('bangla-1st-ch-01', 'bangla-1st-ch-02');
+    subjectProgress['english-1st'].completedChapterIds.push('english-1st-ch-01', 'english-1st-ch-02', 'english-1st-ch-03');
+
+    const state = {
+      selectedSubjectId: 'physics-1st',
+      expandedChapters: new Set(['physics-1st-ch-01']),
+      filter: 'all',
+      query: '',
+      pulseKey: null,
+    };
+
+    const RING_CIRC = 2 * Math.PI * 23;
+    const topicId = (chId, idx) => `${chId}-t-${String(idx + 1).padStart(2, '0')}`;
+
+    const switcherEl = document.getElementById('subject-switcher');
+    const heroIconBox = document.getElementById('hero-icon-box');
+    const heroEyebrow = document.getElementById('hero-eyebrow');
+    const heroTitle = document.getElementById('hero-title');
+    const heroRing = document.getElementById('hero-ring');
+    const heroPct = document.getElementById('hero-pct');
+    const statChapters = document.getElementById('stat-chapters');
+    const statTopicsCard = document.getElementById('stat-topics-card');
+    const statTopics = document.getElementById('stat-topics');
+    const statRemaining = document.getElementById('stat-remaining');
+    const nextUpBtn = document.getElementById('next-up-btn');
+    const nextUpLabel = document.getElementById('next-up-label');
+    const searchInput = document.getElementById('search-input');
+    const searchClear = document.getElementById('search-clear');
+    const toggleAllBtn = document.getElementById('toggle-all-btn');
+    const listEl = document.getElementById('chapters-list');
+    const emptyEl = document.getElementById('empty-state');
+    const emptyTitle = document.getElementById('empty-title');
+    const emptySub = document.getElementById('empty-sub');
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+    function highlightText(text, q) {
+      const safe = escapeHtml(text);
+      if (!q) return safe;
+      const esc = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return safe.replace(new RegExp(`(${esc})`, 'ig'), '<mark class="hl">$1</mark>');
+    }
+
+    function getActiveSubject() {
+      return DEMO_SUBJECTS.find((s) => s.subjectId === state.selectedSubjectId) || DEMO_SUBJECTS[0];
+    }
+
+    function applySubjectTheme(sub) {
+      const root = document.documentElement.style;
+      root.setProperty('--accent', sub.accentColor);
+      root.setProperty('--accent-soft', sub.softBg);
+      root.setProperty('--accent-glow', sub.glowColor);
+      root.setProperty('--accent-ring', sub.glowColor);
+      root.setProperty('--accent-border', sub.borderTint);
+      root.setProperty('--accent-rgb', sub.accentRgb);
+      root.setProperty('--glow-rgb', sub.glowRgb);
+    }
+
+    function subjectHasTopics(sub) {
+      return sub.chapters.some((c) => c.topics && c.topics.length > 0);
+    }
+
+    function getChapterStats(sub, ch) {
+      const prog = subjectProgress[sub.subjectId];
+      const hasTopics = ch.topics && ch.topics.length > 0;
+      if (!hasTopics) {
+        const done = prog.completedChapterIds.includes(ch.chapterId);
+        return { hasTopics: false, done: done ? 1 : 0, total: 1, pct: done ? 100 : 0, isComplete: done, isInProgress: false };
+      }
+      const done = ch.topics.reduce((sum, _, i) => sum + (prog.completedTopicIds.includes(topicId(ch.chapterId, i)) ? 1 : 0), 0);
+      const total = ch.topics.length;
+      const pct = Math.round((done / total) * 100);
+      return { hasTopics: true, done, total, pct, isComplete: done === total, isInProgress: done > 0 && done < total };
+    }
+
+    function findNextItem(sub) {
+      const prog = subjectProgress[sub.subjectId];
+      for (const ch of sub.chapters) {
+        if (ch.topics && ch.topics.length > 0) {
+          for (let i = 0; i < ch.topics.length; i++) {
+            const tid = topicId(ch.chapterId, i);
+            if (!prog.completedTopicIds.includes(tid)) {
+              return { type: 'topic', chId: ch.chapterId, key: tid, label: ch.topics[i] };
+            }
+          }
+        } else if (!prog.completedChapterIds.includes(ch.chapterId)) {
+          return { type: 'chapter', chId: ch.chapterId, key: ch.chapterId, label: ch.title };
+        }
+      }
+      return null;
+    }
+
+    function renderCheckboxIcon(mode) {
+      if (mode === 'checked') {
+        return `<span class="w-5 h-5 rounded-md bg-emerald-600 border border-emerald-600 flex items-center justify-center shrink-0 shadow-sm"><svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>`;
+      }
+      if (mode === 'indeterminate') {
+        return `<span class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 shadow-sm" style="background:var(--accent);border:1px solid var(--accent)"><svg class="w-3 h-3 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><line x1="6" y1="12" x2="18" y2="12"/></svg></span>`;
+      }
+      return `<span class="w-5 h-5 rounded-md bg-white border-2 border-slate-300 group-hover:border-slate-500 shrink-0 transition"></span>`;
+    }
+
+    function renderSwitcher() {
+      switcherEl.innerHTML = DEMO_SUBJECTS.map((s) => {
+        const active = s.subjectId === state.selectedSubjectId;
+        return `
+          <button
+            type="button"
+            data-switch-subject="${s.subjectId}"
+            class="subject-pill inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer border shrink-0 ${
+              active
+                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }"
+          >
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${s.accentColor}"></span>
+            <span>${s.shortName}</span>
+          </button>
+        `;
+      }).join('');
+
+      switcherEl.querySelectorAll('[data-switch-subject]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedSubjectId = btn.getAttribute('data-switch-subject');
+          state.filter = 'all';
+          state.query = '';
+          searchInput.value = '';
+          const sub = getActiveSubject();
+          if (subjectHasTopics(sub)) {
+            const firstCh = sub.chapters[0];
+            if (firstCh) state.expandedChapters = new Set([firstCh.chapterId]);
+          } else {
+            state.expandedChapters.clear();
+          }
+          render();
+        });
+      });
+    }
+
+    function render() {
+      const sub = getActiveSubject();
+      applySubjectTheme(sub);
+      renderSwitcher();
+
+      const hasAnyTopics = subjectHasTopics(sub);
+      const prog = subjectProgress[sub.subjectId];
+      const totalChapters = sub.chapters.length;
+      const doneChapters = sub.chapters.filter((ch) => getChapterStats(sub, ch).isComplete).length;
+      const totalTopics = sub.chapters.reduce((sum, ch) => sum + (ch.topics ? ch.topics.length : 0), 0);
+      const doneTopics = hasAnyTopics
+        ? sub.chapters.reduce((sum, ch) => sum + getChapterStats(sub, ch).done, 0)
+        : 0;
+
+      const pct = hasAnyTopics
+        ? (totalTopics ? Math.round((doneTopics / totalTopics) * 100) : 0)
+        : (totalChapters ? Math.round((doneChapters / totalChapters) * 100) : 0);
+
+      heroIconBox.innerHTML = ICONS[sub.icon] || ICONS.physics;
+      heroEyebrow.textContent = `Universal Syllabus · ${sub.group}`;
+      heroTitle.textContent = sub.name;
+
+      heroRing.style.strokeDashoffset = String(RING_CIRC * (1 - pct / 100));
+      heroRing.setAttribute('stroke', pct === 100 ? '#34D399' : sub.glowColor);
+      heroPct.textContent = `${pct}%`;
+
+      statChapters.textContent = `${doneChapters} / ${totalChapters}`;
+      statTopicsCard.classList.toggle('hidden', !hasAnyTopics);
+      if (hasAnyTopics) {
+        statTopics.textContent = `${doneTopics} / ${totalTopics}`;
+        const rem = totalTopics - doneTopics;
+        statRemaining.textContent = rem === 0 ? 'All done!' : `${rem} left`;
+      } else {
+        const rem = totalChapters - doneChapters;
+        statRemaining.textContent = rem === 0 ? 'All done!' : `${rem} left`;
+      }
+
+      const next = findNextItem(sub);
+      nextUpLabel.textContent = next ? next.label : 'Syllabus completed';
+      nextUpBtn.disabled = !next;
+      nextUpBtn.classList.toggle('opacity-60', !next);
+
+      searchInput.placeholder = hasAnyTopics ? 'Search chapters or topics...' : 'Search chapters...';
+      toggleAllBtn.classList.toggle('hidden', !hasAnyTopics);
+
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-filter') === state.filter;
+        btn.className = `filter-btn px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+          active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'
+        }`;
+      });
+
+      const q = state.query.trim().toLowerCase();
+      searchClear.classList.toggle('hidden', !q);
+
+      const entries = [];
+      for (const ch of sub.chapters) {
+        const stats = getChapterStats(sub, ch);
+        if (state.filter === 'remaining' && stats.isComplete) continue;
+        if (state.filter === 'done' && !stats.isComplete) continue;
+
+        if (!q) {
+          entries.push({ ch, stats, matchedIdx: ch.topics.map((_, i) => i), forceOpen: false });
+          continue;
+        }
+        const titleMatch = ch.title.toLowerCase().includes(q) || `chapter ${ch.num}`.includes(q) || ch.num === q;
+        const matchedIdx = ch.topics.map((t, i) => (t.toLowerCase().includes(q) ? i : -1)).filter((i) => i !== -1);
+        if (titleMatch || matchedIdx.length > 0) {
+          entries.push({
+            ch,
+            stats,
+            matchedIdx: titleMatch ? ch.topics.map((_, i) => i) : matchedIdx,
+            forceOpen: matchedIdx.length > 0,
+          });
+        }
+      }
+
+      const allOpen = hasAnyTopics && entries.length > 0 && entries.every((e) => state.expandedChapters.has(e.ch.chapterId) || e.forceOpen);
+      toggleAllBtn.textContent = allOpen ? 'Collapse all' : 'Expand all';
+
+      if (entries.length === 0) {
+        listEl.classList.add('hidden');
+        emptyEl.classList.remove('hidden');
+        emptyTitle.textContent = q ? `No results for "${state.query.trim()}"` : 'Nothing here yet';
+        emptySub.textContent = q ? 'Try another keyword or clear search.' : 'Switch filters to view all chapters.';
+        return;
+      }
+      listEl.classList.remove('hidden');
+      emptyEl.classList.add('hidden');
+
+      listEl.innerHTML = entries.map(({ ch, stats, matchedIdx, forceOpen }) => {
+        const isOpen = stats.hasTopics && (forceOpen || state.expandedChapters.has(ch.chapterId));
+        const cbMode = stats.isComplete ? 'checked' : stats.isInProgress ? 'indeterminate' : 'unchecked';
+        const statusBadge = stats.isComplete
+          ? `<span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">Done</span>`
+          : stats.isInProgress
+          ? `<span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold" style="background:var(--accent-soft);color:var(--accent)">In progress</span>`
+          : '';
+
+        const topicsHtml = stats.hasTopics
+          ? matchedIdx.map((idx) => {
+              const tTitle = ch.topics[idx];
+              const tid = topicId(ch.chapterId, idx);
+              const tDone = prog.completedTopicIds.includes(tid);
+              const tNum = String(idx + 1).padStart(2, '0');
+              const isPulsing = state.pulseKey === tid;
+              return `
+                <button
+                  type="button"
+                  data-jump-target="${tid}"
+                  data-toggle-topic="${tid}"
+                  data-parent-chapter="${ch.chapterId}"
+                  data-pulse="${isPulsing}"
+                  class="topic-row w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl border border-transparent text-left cursor-pointer ${tDone ? 'bg-emerald-50/70 border-emerald-100' : ''}"
+                >
+                  <span class="w-[18px] h-[18px] rounded-full flex items-center justify-center shrink-0 transition border ${tDone ? 'bg-emerald-600 border-emerald-600' : 'bg-white border-slate-300'}">
+                    ${tDone ? `<svg class="w-2.5 h-2.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>` : ''}
+                  </span>
+                  <span class="text-[11px] font-bold tabular-nums w-5 shrink-0 ${tDone ? 'text-emerald-700/70' : 'text-slate-400'}">${tNum}</span>
+                  <span class="text-[13px] font-medium leading-snug ${tDone ? 'text-emerald-900/70 line-through' : 'text-slate-900'}">${highlightText(tTitle, q ? state.query.trim() : '')}</span>
+                </button>
+              `;
+            }).join('')
+          : '';
+
+        return `
+          <article
+            class="chapter-card shrink-0 relative bg-white rounded-2xl border border-slate-200 overflow-hidden"
+            data-open="${isOpen}"
+            data-complete="${stats.isComplete}"
+            data-jump-target="${ch.chapterId}"
+          >
+            <span class="absolute left-0 top-0 bottom-0 w-1 transition-colors" style="background:${
+              stats.isComplete ? '#059669' : stats.isInProgress ? 'var(--accent)' : 'transparent'
+            }"></span>
+
+            <div class="flex items-center gap-3.5 pl-5 pr-4 py-3.5 sm:py-4">
+              <button
+                type="button"
+                data-toggle-chapter="${ch.chapterId}"
+                class="group flex items-center justify-center p-0.5 cursor-pointer"
+                aria-label="Toggle Chapter ${ch.num}"
+              >
+                ${renderCheckboxIcon(cbMode)}
+              </button>
+
+              <button
+                type="button"
+                ${stats.hasTopics ? `data-expand-chapter="${ch.chapterId}"` : `data-toggle-chapter="${ch.chapterId}"`}
+                class="flex-1 min-w-0 flex items-center justify-between gap-3 text-left cursor-pointer"
+                ${stats.hasTopics ? `aria-expanded="${isOpen}"` : ''}
+              >
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="text-[11px] font-extrabold tabular-nums px-2 py-0.5 rounded-lg shrink-0" style="${
+                    stats.isComplete
+                      ? 'background:#ECFDF5;color:#059669'
+                      : stats.isInProgress
+                      ? 'background:var(--accent-soft);color:var(--accent)'
+                      : 'background:#F1F5F9;color:#64748B'
+                  }">${ch.num}</span>
+                  <span class="text-sm font-bold truncate ${stats.isComplete ? 'text-slate-500 line-through' : 'text-slate-900'}">${highlightText(ch.title, q ? state.query.trim() : '')}</span>
+                  ${statusBadge}
+                </div>
+
+                <div class="flex items-center gap-3 shrink-0">
+                  ${stats.hasTopics ? `
+                    <div class="hidden sm:block w-16 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                      <div class="h-full rounded-full transition-all duration-300" style="width:${stats.pct}%;background:${stats.isComplete ? '#059669' : 'var(--accent)'}"></div>
+                    </div>
+                    <span class="text-[11px] font-bold tabular-nums w-9 text-right ${stats.isComplete ? 'text-emerald-700' : 'text-slate-500'}">${stats.done}/${stats.total}</span>
+                    <svg class="chevron w-4 h-4 text-slate-400 shrink-0" data-open="${isOpen}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                  ` : `
+                    <span class="text-[11px] font-bold ${stats.isComplete ? 'text-emerald-700' : 'text-slate-400'}">${stats.isComplete ? 'Completed' : 'Tap to complete'}</span>
+                  `}
+                </div>
+              </button>
+            </div>
+
+            ${stats.hasTopics ? `
+              <div class="accordion-body" data-open="${isOpen}">
+                <div class="accordion-inner">
+                  <div class="mx-5 mb-4 pt-2 border-t border-slate-100 flex flex-col gap-0.5">
+                    ${topicsHtml}
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('');
+
+      // Wire events
+      listEl.querySelectorAll('[data-expand-chapter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const chId = btn.getAttribute('data-expand-chapter');
+          if (state.expandedChapters.has(chId)) state.expandedChapters.delete(chId);
+          else state.expandedChapters.add(chId);
+          render();
+        });
+      });
+
+      listEl.querySelectorAll('[data-toggle-chapter]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const chId = btn.getAttribute('data-toggle-chapter');
+          const ch = sub.chapters.find((c) => c.chapterId === chId);
+          if (!ch) return;
+          const st = getChapterStats(sub, ch);
+          if (st.hasTopics) {
+            const ids = ch.topics.map((_, i) => topicId(chId, i));
+            if (st.isComplete) {
+              prog.completedChapterIds = prog.completedChapterIds.filter((id) => id !== chId);
+              prog.completedTopicIds = prog.completedTopicIds.filter((id) => !ids.includes(id));
+            } else {
+              if (!prog.completedChapterIds.includes(chId)) prog.completedChapterIds.push(chId);
+              ids.forEach((id) => { if (!prog.completedTopicIds.includes(id)) prog.completedTopicIds.push(id); });
+            }
+          } else {
+            if (st.isComplete) {
+              prog.completedChapterIds = prog.completedChapterIds.filter((id) => id !== chId);
+            } else {
+              prog.completedChapterIds.push(chId);
+            }
+          }
+          render();
+        });
+      });
+
+      listEl.querySelectorAll('[data-toggle-topic]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tid = btn.getAttribute('data-toggle-topic');
+          const chId = btn.getAttribute('data-parent-chapter');
+          const ch = sub.chapters.find((c) => c.chapterId === chId);
+          state.pulseKey = null;
+          if (prog.completedTopicIds.includes(tid)) {
+            prog.completedTopicIds = prog.completedTopicIds.filter((id) => id !== tid);
+          } else {
+            prog.completedTopicIds.push(tid);
+          }
+          if (ch) {
+            const ids = ch.topics.map((_, i) => topicId(chId, i));
+            const allDone = ids.every((id) => prog.completedTopicIds.includes(id));
+            if (allDone && !prog.completedChapterIds.includes(chId)) prog.completedChapterIds.push(chId);
+            else if (!allDone) prog.completedChapterIds = prog.completedChapterIds.filter((id) => id !== chId);
+          }
+          render();
+        });
+      });
+    }
+
+    searchInput.addEventListener('input', (e) => { state.query = e.target.value; render(); });
+    searchClear.addEventListener('click', () => { state.query = ''; searchInput.value = ''; searchInput.focus(); render(); });
+    document.querySelectorAll('.filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => { state.filter = btn.getAttribute('data-filter'); render(); });
+    });
+    toggleAllBtn.addEventListener('click', () => {
+      const sub = getActiveSubject();
+      const allOpen = sub.chapters.every((c) => state.expandedChapters.has(c.chapterId));
+      if (allOpen) state.expandedChapters.clear();
+      else sub.chapters.forEach((c) => state.expandedChapters.add(c.chapterId));
+      render();
+    });
+    nextUpBtn.addEventListener('click', () => {
+      const sub = getActiveSubject();
+      const next = findNextItem(sub);
+      if (!next) return;
+      state.filter = 'all';
+      state.query = '';
+      searchInput.value = '';
+      if (next.type === 'topic') state.expandedChapters.add(next.chId);
+      state.pulseKey = next.key;
+      render();
+      requestAnimationFrame(() => {
+        const el = listEl.querySelector(`[data-jump-target="${next.key}"]`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => { state.pulseKey = null; }, 1200);
+      });
+    });
+    document.getElementById('close-btn').addEventListener('click', () => {
+      state.selectedSubjectId = 'physics-1st';
+      state.filter = 'all';
+      state.query = '';
+      searchInput.value = '';
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

@@ -81,7 +81,7 @@ service cloud.firestore {
     }
 
     function isValidRecentMarksList(listVal) {
-      return listVal is list && listVal.size() <= 20 && (listVal.size() == 0 || (listVal[0] is int && listVal[0] >= 0 && listVal[0] <= 500));
+      return listVal is list && listVal.size() <= 20 && (listVal.size() == 0 || (listVal[0] is number && listVal[0] >= 0 && listVal[0] <= 500));
     }
 
     // Allows strictly HTTPS URLs (<= 500 chars) or safe compressed raster data URLs (jpeg/png/webp <= 70 KB).
@@ -100,6 +100,46 @@ service cloud.firestore {
 
     function isValidNullableIntRange(val, maxVal) {
       return val == null || (val is int && val >= 0 && val <= maxVal);
+    }
+
+    function isValidProofMimeType(val) {
+      return val is string && (
+        val == 'image/jpeg' ||
+        val == 'image/png' ||
+        val == 'image/webp' ||
+        val == 'application/pdf'
+      );
+    }
+
+    function isValidNullableProofMimeType(val) {
+      return val == null || isValidProofMimeType(val);
+    }
+
+    function isValidNullableProofName(val) {
+      return val == null || (val is string && val.size() >= 1 && val.size() <= 120);
+    }
+
+    function isValidProofDataUrl(val) {
+      return val is string
+        && val.size() >= 25
+        && val.size() <= 900000
+        && val.matches('^data:(image/(jpeg|png|webp)|application/pdf);base64,[A-Za-z0-9+/=]+$');
+    }
+
+    function isValidPublicAdmissionRecordsList(listVal) {
+      return listVal is list && listVal.size() <= 30 && (
+        listVal.size() == 0 || (
+          listVal[0] is map
+          && listVal[0].keys().hasOnly(['recordId', 'date', 'marks', 'hasProof', 'proofName', 'proofMimeType', 'proofSizeBytes'])
+          && isValidId(listVal[0].recordId)
+          && isValidIsoDate(listVal[0].date)
+          && listVal[0].marks is number && listVal[0].marks >= 0 && listVal[0].marks <= 500
+          && listVal[0].hasProof is bool
+          && isValidNullableProofName(listVal[0].proofName)
+          && isValidNullableProofMimeType(listVal[0].proofMimeType)
+          && isValidNullableIntRange(listVal[0].proofSizeBytes, 750000)
+        )
+      );
     }
 
     function isValidPublicSubjectsList(listVal) {
@@ -240,13 +280,31 @@ service cloud.firestore {
 
     function isValidAdmissionExamRecord(data, userId, recordId) {
       return data.keys().hasAll(['userId', 'recordId', 'trackId', 'date', 'marks', 'createdAt'])
-        && data.keys().hasOnly(['userId', 'recordId', 'trackId', 'date', 'marks', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'recordId', 'trackId', 'date', 'marks', 'hasProof', 'proofName', 'proofMimeType', 'proofSizeBytes', 'createdAt'])
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid
         && isValidId(data.recordId) && data.recordId == recordId
         && isValidTrackId(data.trackId)
         && isValidIsoDate(data.date)
-        && data.marks is int && data.marks >= 0 && data.marks <= 500
+        && data.marks is number && data.marks >= 0 && data.marks <= 500
+        && (!('hasProof' in data) || data.hasProof is bool)
+        && (!('proofName' in data) || isValidNullableProofName(data.proofName))
+        && (!('proofMimeType' in data) || isValidNullableProofMimeType(data.proofMimeType))
+        && (!('proofSizeBytes' in data) || isValidNullableIntRange(data.proofSizeBytes, 750000))
         && data.createdAt is timestamp;
+    }
+
+    function isValidAdmissionExamProof(data, userId, recordId) {
+      return data.keys().hasAll(['userId', 'recordId', 'trackId', 'fileName', 'mimeType', 'sizeBytes', 'dataUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'recordId', 'trackId', 'fileName', 'mimeType', 'sizeBytes', 'dataUrl', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && isValidId(data.recordId) && data.recordId == recordId
+        && isValidTrackId(data.trackId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120
+        && isValidProofMimeType(data.mimeType)
+        && data.sizeBytes is int && data.sizeBytes >= 1 && data.sizeBytes <= 750000
+        && isValidProofDataUrl(data.dataUrl)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidRevisionItem(data, userId, revisionId) {
@@ -295,8 +353,8 @@ service cloud.firestore {
           'collegeSyllabusName', 'collegeSyllabusCompleted', 'collegeSyllabusTotal', 'collegeSyllabusPercent',
           'potentialTotal', 'potentialMaxTotal', 'potentialAssessedCount', 'potentialGrade', 'potentialGpa',
           'subjects', 'collegeExams',
-          'medicalNextDate', 'medicalMaxMarks', 'medicalLatestMarks', 'medicalAverageMarks', 'medicalExamCount', 'medicalRecentMarks',
-          'duNextDate', 'duMaxMarks', 'duLatestMarks', 'duAverageMarks', 'duExamCount', 'duRecentMarks',
+          'medicalNextDate', 'medicalMaxMarks', 'medicalLatestMarks', 'medicalAverageMarks', 'medicalExamCount', 'medicalRecentMarks', 'medicalRecords',
+          'duNextDate', 'duMaxMarks', 'duLatestMarks', 'duAverageMarks', 'duExamCount', 'duRecentMarks', 'duRecords',
           'updatedAt'
         ])
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid
@@ -320,16 +378,18 @@ service cloud.firestore {
         && isValidPublicCollegeExamsList(data.collegeExams)
         && isValidNullableIsoDate(data.medicalNextDate)
         && data.medicalMaxMarks is int && data.medicalMaxMarks >= 1 && data.medicalMaxMarks <= 500
-        && isValidNullableIntRange(data.medicalLatestMarks, 500)
+        && isValidNullableNumberRange(data.medicalLatestMarks, 500)
         && isValidNullableNumberRange(data.medicalAverageMarks, 500)
         && data.medicalExamCount is int && data.medicalExamCount >= 0 && data.medicalExamCount <= 500
         && isValidRecentMarksList(data.medicalRecentMarks)
+        && (!('medicalRecords' in data) || isValidPublicAdmissionRecordsList(data.medicalRecords))
         && isValidNullableIsoDate(data.duNextDate)
         && data.duMaxMarks is int && data.duMaxMarks >= 1 && data.duMaxMarks <= 500
-        && isValidNullableIntRange(data.duLatestMarks, 500)
+        && isValidNullableNumberRange(data.duLatestMarks, 500)
         && isValidNullableNumberRange(data.duAverageMarks, 500)
         && data.duExamCount is int && data.duExamCount >= 0 && data.duExamCount <= 500
         && isValidRecentMarksList(data.duRecentMarks)
+        && (!('duRecords' in data) || isValidPublicAdmissionRecordsList(data.duRecords))
         && data.updatedAt is timestamp;
     }
 
@@ -360,9 +420,35 @@ service cloud.firestore {
         && isValidId(userId)
         && isValidPublicProfile(incoming(), userId)
         && incoming().userId == existing().userId
-        && getAfter(/databases/$(database)/documents/handles/$(incoming().handle)).data.userId == userId
+        && (
+          incoming().handle == existing().handle
+          || getAfter(/databases/$(database)/documents/handles/$(incoming().handle)).data.userId == userId
+        )
         && incoming().updatedAt == request.time;
       allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Lazy-loaded admission exam proof files (exact get only, NO listing/scraping)
+      match /admissionProofs/{recordId} {
+        allow get: if isValidId(userId) && isValidId(recordId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidAdmissionExamProof(incoming(), userId, recordId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidAdmissionExamProof(incoming(), userId, recordId)
+          && incoming().userId == existing().userId
+          && incoming().recordId == existing().recordId
+          && incoming().trackId == existing().trackId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fileName', 'mimeType', 'sizeBytes', 'dataUrl', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(recordId);
+      }
     }
 
     // 1. User Profile (PII strictly owner-only; no list allowed)
@@ -543,7 +629,38 @@ service cloud.firestore {
           && isValidId(recordId)
           && isValidAdmissionExamRecord(incoming(), userId, recordId)
           && incoming().createdAt == request.time;
-        allow update: if false;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidAdmissionExamRecord(incoming(), userId, recordId)
+          && incoming().userId == existing().userId
+          && incoming().recordId == existing().recordId
+          && incoming().trackId == existing().trackId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['hasProof', 'proofName', 'proofMimeType', 'proofSizeBytes']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(recordId);
+      }
+
+      // 9b. Personal Admission Exam Proof Payloads (lazy single-record fetch only, no listing)
+      match /admissionProofs/{recordId} {
+        allow get: if isValidId(userId) && isValidId(recordId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidAdmissionExamProof(incoming(), userId, recordId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidAdmissionExamProof(incoming(), userId, recordId)
+          && incoming().userId == existing().userId
+          && incoming().recordId == existing().recordId
+          && incoming().trackId == existing().trackId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fileName', 'mimeType', 'sizeBytes', 'dataUrl', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(recordId);
       }
 

@@ -26,7 +26,11 @@ export interface UniversalSubject {
   title: string;
   paper: string;
   group: SubjectGroup;
+  iconKey?: 'physics' | 'chemistry' | 'biology' | 'math' | 'ict' | 'language';
   accentColor: string;
+  accentRgb?: string;
+  glowColor?: string;
+  glowRgb?: string;
   badgeBg: string;
   borderTint: string;
   surfaceTint: string;
@@ -84,11 +88,40 @@ export interface CollegeExamRecord {
   syllabusChapterIds: string[];
 }
 
+export type AdmissionProofMimeType =
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'application/pdf';
+
 export interface AdmissionExamScore {
   recordId: string;
   trackId: AdmissionTrackId;
   date: string;
   marks: number;
+  hasProof?: boolean;
+  proofName?: string | null;
+  proofMimeType?: AdmissionProofMimeType | null;
+  proofSizeBytes?: number | null;
+}
+
+export interface AdmissionExamProofPayload {
+  recordId: string;
+  trackId: AdmissionTrackId;
+  fileName: string;
+  mimeType: AdmissionProofMimeType;
+  sizeBytes: number;
+  dataUrl: string;
+}
+
+export interface PublicAdmissionProofMeta {
+  recordId: string;
+  date: string;
+  marks: number;
+  hasProof: boolean;
+  proofName: string | null;
+  proofMimeType: AdmissionProofMimeType | null;
+  proofSizeBytes: number | null;
 }
 
 export interface AdmissionTrackData {
@@ -179,11 +212,13 @@ export interface PublicStudentProfile {
   medicalAverageMarks: number | null;
   medicalExamCount: number;
   medicalRecentMarks: number[];
+  medicalRecords?: PublicAdmissionProofMeta[];
   duNextDate: string | null;
   duMaxMarks: number;
   duLatestMarks: number | null;
   duAverageMarks: number | null;
   duExamCount: number;
   duRecentMarks: number[];
+  duRecords?: PublicAdmissionProofMeta[];
   updatedAtIso?: string | null;
 }

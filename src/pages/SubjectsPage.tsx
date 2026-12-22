@@ -1,13 +1,10 @@
 import { useRef, useState } from 'react';
 import { SubjectArtwork, WaveProgressBar } from '../components/Artwork';
+import { SubjectDetailDrawer } from '../components/SubjectDetailDrawer';
 import { UNIVERSAL_ACADEMIC_DATA, getSubjectMetaById } from '../data/universalData';
-import {
-  persistAddCustomTopic,
-  persistDeleteCustomTopic,
-  persistSubjectProgress,
-} from '../services/studyWorldStore';
-import type { CustomTopicRecord, StudentWorkspaceData } from '../types/studyWorld';
-import { getSubjectProgressStats, sanitizeText } from '../utils/calculations';
+import { persistSubjectProgress } from '../services/studyWorldStore';
+import type { StudentWorkspaceData } from '../types/studyWorld';
+import { getSubjectProgressStats } from '../utils/calculations';
 
 export function SubjectsPage({
   workspace,
@@ -17,7 +14,6 @@ export function SubjectsPage({
   onUpdateWorkspace: React.Dispatch<React.SetStateAction<StudentWorkspaceData | null>>;
 }) {
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
-  const [topicDrafts, setTopicDrafts] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
 
@@ -50,11 +46,7 @@ export function SubjectsPage({
       completedChapterIds: [],
       completedTopicIds: [],
     };
-    const customTopics = workspace.customTopicsByChapter[chapterId] || [];
-    const chTopicIds = [
-      ...chObj.topics.map((t) => t.topicId),
-      ...customTopics.map((t) => t.topicId),
-    ];
+    const chTopicIds = chObj.topics.map((t) => t.topicId);
 
     const nextChapterIds = checked
       ? Array.from(new Set([...currentProg.completedChapterIds, chapterId]))
@@ -107,16 +99,12 @@ export function SubjectsPage({
       : currentProg.completedTopicIds.filter((id) => id !== topicId);
 
     let nextChapterIds = [...currentProg.completedChapterIds];
-    if (chObj) {
-      const customTopics = workspace.customTopicsByChapter[chapterId] || [];
-      const allChapterTopics = [...chObj.topics, ...customTopics];
-      if (allChapterTopics.length > 0) {
-        const allDone = allChapterTopics.every((t) => nextTopicIds.includes(t.topicId));
-        if (allDone && !nextChapterIds.includes(chapterId)) {
-          nextChapterIds.push(chapterId);
-        } else if (!allDone) {
-          nextChapterIds = nextChapterIds.filter((id) => id !== chapterId);
-        }
+    if (chObj && chObj.topics.length > 0) {
+      const allDone = chObj.topics.every((t) => nextTopicIds.includes(t.topicId));
+      if (allDone && !nextChapterIds.includes(chapterId)) {
+        nextChapterIds.push(chapterId);
+      } else if (!allDone) {
+        nextChapterIds = nextChapterIds.filter((id) => id !== chapterId);
       }
     }
 
@@ -140,87 +128,6 @@ export function SubjectsPage({
     } catch (err) {
       console.error(err);
       setSaveError('Could not save topic progress. Please retry.');
-    }
-  };
-
-  const handleAddCustomTopic = async (subjectId: string, chapterId: string) => {
-    setSaveError(null);
-    const title = sanitizeText(topicDrafts[chapterId] || '', 200);
-    if (!title) return;
-
-    const newTopic: CustomTopicRecord = {
-      topicId: `${chapterId}-custom-${Date.now()}`,
-      subjectId,
-      chapterId,
-      title,
-    };
-
-    setTopicDrafts((prev) => ({ ...prev, [chapterId]: '' }));
-    onUpdateWorkspace((prev) => {
-      if (!prev) return prev;
-      const existing = prev.customTopicsByChapter[chapterId] || [];
-      return {
-        ...prev,
-        customTopicsByChapter: {
-          ...prev.customTopicsByChapter,
-          [chapterId]: [...existing, newTopic],
-        },
-      };
-    });
-
-    try {
-      await persistAddCustomTopic(workspace.userId, newTopic);
-    } catch (err) {
-      console.error(err);
-      setSaveError('Could not save custom topic. Please retry.');
-    }
-  };
-
-  const handleDeleteCustomTopic = async (
-    subjectId: string,
-    chapterId: string,
-    topicId: string
-  ) => {
-    setSaveError(null);
-    const currentProg = workspace.subjectProgress[subjectId] || {
-      subjectId,
-      completedChapterIds: [],
-      completedTopicIds: [],
-    };
-    const nextTopicIds = currentProg.completedTopicIds.filter((id) => id !== topicId);
-
-    onUpdateWorkspace((prev) => {
-      if (!prev) return prev;
-      const existing = prev.customTopicsByChapter[chapterId] || [];
-      return {
-        ...prev,
-        customTopicsByChapter: {
-          ...prev.customTopicsByChapter,
-          [chapterId]: existing.filter((t) => t.topicId !== topicId),
-        },
-        subjectProgress: {
-          ...prev.subjectProgress,
-          [subjectId]: {
-            ...currentProg,
-            completedTopicIds: nextTopicIds,
-          },
-        },
-      };
-    });
-
-    try {
-      await persistDeleteCustomTopic(workspace.userId, topicId);
-      if (nextTopicIds.length !== currentProg.completedTopicIds.length) {
-        await persistSubjectProgress(
-          workspace.userId,
-          subjectId,
-          currentProg.completedChapterIds,
-          nextTopicIds
-        );
-      }
-    } catch (err) {
-      console.error(err);
-      setSaveError('Could not remove custom topic. Please retry.');
     }
   };
 
@@ -394,7 +301,7 @@ export function SubjectsPage({
         })}
       </section>
 
-      {/* Expandable Chapters & Topics Drawer */}
+      {/* Subject-Adaptive Chapters & Topics Drawer */}
       <section
         ref={drawerRef}
         id="subject-detail-drawer"
@@ -402,165 +309,18 @@ export function SubjectsPage({
         className={selectedSubject ? '' : 'hidden'}
       >
         {selectedSubject && selectedStats && (
-          <div className="animate-m3-enter bg-m3-surface rounded-command border border-m3-outline shadow-surface overflow-hidden mt-2">
-            <div
-              className="px-6 py-5 border-b border-m3-outline flex items-center justify-between gap-4 flex-wrap"
-              style={{ background: selectedSubject.surfaceTint }}
-            >
-              <div>
-                <span
-                  className="text-[11px] font-bold uppercase tracking-[0.14em]"
-                  style={{ color: selectedSubject.accentColor }}
-                >
-                  Universal Syllabus · Chapters &amp; Topics
-                </span>
-                <h3 className="text-xl font-extrabold text-m3-onSurface mt-0.5">
-                  {selectedSubject.name}
-                </h3>
-                <p className="text-xs font-medium text-m3-onSurfaceVariant mt-0.5">
-                  {selectedStats.completedChapters} of {selectedStats.totalChapters} chapters
-                  completed ({selectedStats.coveragePercent}%)
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedSubjectId(null)}
-                className="cta-press inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-4 sm:px-3.5 py-2 rounded-full bg-white border border-m3-outline text-xs font-bold text-m3-onSurface hover:bg-slate-50 cursor-pointer"
-              >
-                <span className="material-symbols-rounded text-[16px]" aria-hidden="true">
-                  close
-                </span>
-                <span>Close</span>
-              </button>
-            </div>
-
-            <div className="divide-y divide-m3-outline/70 max-h-[520px] overflow-y-auto">
-              {selectedSubject.chapters.map((ch) => {
-                const isDone = selectedStats.completedChapterIds.includes(ch.chapterId);
-                const customTopics = workspace.customTopicsByChapter[ch.chapterId] || [];
-                const allTopics = [
-                  ...ch.topics.map((t) => ({ ...t, isCustom: false })),
-                  ...customTopics.map((t) => ({ topicId: t.topicId, title: t.title, isCustom: true })),
-                ];
-
-                return (
-                  <div key={ch.chapterId} className="p-4 sm:px-6 sm:py-4 flex flex-col gap-2.5">
-                    <label className="flex items-center gap-3 min-h-[44px] sm:min-h-0 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={isDone}
-                        onChange={(e) =>
-                          void handleToggleChapter(
-                            selectedSubject.subjectId,
-                            ch.chapterId,
-                            e.target.checked
-                          )
-                        }
-                        className="w-5 h-5 sm:w-4 sm:h-4 rounded accent-blue-600 cursor-pointer shrink-0"
-                      />
-                      <span className="text-xs font-bold uppercase tracking-wider text-m3-onSurfaceVariant shrink-0">
-                        {ch.label}
-                      </span>
-                      <span
-                        className={`text-sm font-bold text-m3-onSurface ${
-                          isDone ? 'line-through opacity-60' : ''
-                        }`}
-                      >
-                        {ch.title}
-                      </span>
-                    </label>
-
-                    <div className="pl-7 flex flex-col gap-2">
-                      {allTopics.length > 0 ? (
-                        <div className="flex flex-wrap gap-2">
-                          {allTopics.map((tp) => {
-                            const tDone = selectedStats.completedTopicIds.includes(tp.topicId);
-                            return (
-                              <span
-                                key={tp.topicId}
-                                className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full border text-[11px] font-semibold transition ${
-                                  tDone
-                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                                    : 'bg-slate-50 border-m3-outline text-m3-onSurfaceVariant'
-                                }`}
-                              >
-                                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={tDone}
-                                    onChange={(e) =>
-                                      void handleToggleTopic(
-                                        selectedSubject.subjectId,
-                                        ch.chapterId,
-                                        tp.topicId,
-                                        e.target.checked
-                                      )
-                                    }
-                                    className="w-3 h-3 accent-emerald-600 cursor-pointer"
-                                  />
-                                  <span>{tp.title}</span>
-                                </label>
-                                {tp.isCustom && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleDeleteCustomTopic(
-                                        selectedSubject.subjectId,
-                                        ch.chapterId,
-                                        tp.topicId
-                                      )
-                                    }
-                                    className="ml-0.5 text-slate-400 hover:text-rose-600 rounded-full leading-none px-1 cursor-pointer"
-                                    title="Remove custom topic"
-                                    aria-label={`Remove ${tp.title}`}
-                                  >
-                                    &times;
-                                  </button>
-                                )}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <p className="text-[11px] font-medium text-slate-400">
-                          No personal topics added yet.
-                        </p>
-                      )}
-
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          void handleAddCustomTopic(selectedSubject.subjectId, ch.chapterId);
-                        }}
-                        className="flex items-center gap-2 max-w-sm"
-                      >
-                        <input
-                          type="text"
-                          value={topicDrafts[ch.chapterId] || ''}
-                          onChange={(e) =>
-                            setTopicDrafts((prev) => ({ ...prev, [ch.chapterId]: e.target.value }))
-                          }
-                          maxLength={200}
-                          placeholder="Add a personal topic..."
-                          className="flex-1 min-w-0 min-h-[44px] sm:min-h-0 rounded-full bg-white border border-m3-outline px-3.5 py-2 sm:py-1 text-xs font-medium text-m3-onSurface placeholder:text-slate-400 focus:outline-none focus:border-m3-primary"
-                        />
-                        <button
-                          type="submit"
-                          className="cta-press inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-0 px-3.5 sm:px-3 py-2 sm:py-1 rounded-full text-[11px] font-bold text-white cursor-pointer shrink-0 transition hover:opacity-90"
-                          style={{ backgroundColor: selectedSubject.accentColor }}
-                        >
-                          <span className="material-symbols-rounded text-[13px]" aria-hidden="true">
-                            add
-                          </span>
-                          <span>Add Topic</span>
-                        </button>
-                      </form>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <SubjectDetailDrawer
+            subject={selectedSubject}
+            completedChapterIds={selectedStats.completedChapterIds}
+            completedTopicIds={selectedStats.completedTopicIds}
+            onToggleChapter={(chapterId, checked) => {
+              void handleToggleChapter(selectedSubject.subjectId, chapterId, checked);
+            }}
+            onToggleTopic={(chapterId, topicId, checked) => {
+              void handleToggleTopic(selectedSubject.subjectId, chapterId, topicId, checked);
+            }}
+            onClose={() => setSelectedSubjectId(null)}
+          />
         )}
       </section>
     </div>

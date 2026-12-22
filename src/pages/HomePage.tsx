@@ -1,12 +1,25 @@
 import { WaveProgressBar } from '../components/Artwork';
-import type { StudentWorkspaceData } from '../types/studyWorld';
+import type { ExamsViewMode, StudentWorkspaceData } from '../types/studyWorld';
 import {
   getDashboardAdmissionsViewModel,
   getDashboardSyllabusViewModel,
   getUpcomingExamsViewModel,
 } from '../utils/calculations';
 
-export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
+function mapUpcomingExamToView(id: string): ExamsViewMode {
+  if (id === 'medical-mock') return 'medical';
+  if (id === 'du-mock') return 'dhaka-university';
+  if (id === 'college-exam') return 'college';
+  return 'overview';
+}
+
+export function HomePage({
+  workspace,
+  onOpenExamView,
+}: {
+  workspace: StudentWorkspaceData;
+  onOpenExamView?: (view: ExamsViewMode) => void;
+}) {
   const upcomingExams = getUpcomingExamsViewModel(workspace);
   const syllabusCards = getDashboardSyllabusViewModel(workspace);
   const admissionCards = getDashboardAdmissionsViewModel(workspace);
@@ -50,7 +63,7 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
 
           <div className="flex flex-col md:flex-row items-stretch justify-between gap-4 md:gap-6">
             {upcomingExams.map((exam, index) => {
-              const isNearest = Boolean(exam.isNearest);
+              const isHighlighted = exam.id === 'college-exam';
               const hasDate = exam.daysRemaining !== null;
               return (
                 <div key={exam.id} className="contents">
@@ -60,13 +73,16 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
                       aria-hidden="true"
                     />
                   )}
-                  <div
-                    className={`flex-1 flex flex-col items-center justify-center text-center py-2.5 sm:py-1.5 px-2 ${
+                  <button
+                    type="button"
+                    onClick={() => onOpenExamView?.(mapUpcomingExamToView(exam.id))}
+                    aria-label={`Open ${exam.name}`}
+                    className={`group flex-1 flex flex-col items-center justify-center text-center py-2.5 sm:py-1.5 px-2 rounded-2xl transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 cursor-pointer ${
                       index > 0 ? 'border-t border-white/10 md:border-t-0 pt-5 md:pt-1.5' : ''
                     }`}
                   >
                     <div className="flex items-center gap-2 mb-2.5">
-                      {isNearest && (
+                      {isHighlighted && (
                         <span
                           className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.9)]"
                           aria-hidden="true"
@@ -74,7 +90,7 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
                       )}
                       <span
                         className={`${
-                          isNearest
+                          isHighlighted
                             ? 'text-xs sm:text-sm font-semibold text-white'
                             : 'text-xs sm:text-sm font-medium text-slate-300/90'
                         } tracking-wide`}
@@ -87,7 +103,7 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
                         <>
                           <span
                             className={
-                              isNearest
+                              isHighlighted
                                 ? 'fluid-countdown sm:text-[60px] font-extrabold tracking-tight text-amber-400 nearest-exam-glow leading-none tabular-nums'
                                 : 'text-3xl sm:text-[46px] font-bold tracking-tight text-white/95 leading-none tabular-nums'
                             }
@@ -96,7 +112,7 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
                           </span>
                           <span
                             className={
-                              isNearest
+                              isHighlighted
                                 ? 'text-xs sm:text-sm font-bold uppercase tracking-[0.2em] text-amber-300/90 mt-1.5'
                                 : 'text-xs font-semibold uppercase tracking-[0.18em] text-slate-400 mt-1.5'
                             }
@@ -108,7 +124,7 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
                         <span className="text-sm font-semibold text-slate-400">Not scheduled</span>
                       )}
                     </div>
-                  </div>
+                  </button>
                 </div>
               );
             })}
@@ -176,22 +192,37 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
             : ['—', '100'];
 
           return (
-            <section
+            <button
+              type="button"
               key={card.id}
-              aria-label={card.title}
-              className="bg-m3-surface hover:bg-m3-surfaceHover transition-colors duration-200 p-4 sm:px-7 sm:py-6 flex flex-col justify-between gap-4 sm:gap-5"
+              onClick={() => onOpenExamView?.(card.id)}
+              aria-label={`Open ${card.title} mock exam tracker`}
+              className="group text-left bg-m3-surface hover:bg-m3-surfaceHover active:scale-[0.995] transition-all duration-200 p-4 sm:px-7 sm:py-6 flex flex-col justify-between gap-4 sm:gap-5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-m3-primary"
             >
-              <div className="flex items-center gap-3">
-                <div
-                  className={`w-9 h-9 rounded-xl ${card.iconBg} ${card.iconColor} flex items-center justify-center shrink-0`}
-                >
-                  <span className="material-symbols-rounded text-[20px]" aria-hidden="true">
-                    {card.icon}
-                  </span>
+              <div className="flex items-center justify-between gap-3 w-full">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-xl ${card.iconBg} ${card.iconColor} flex items-center justify-center shrink-0`}
+                  >
+                    <span className="material-symbols-rounded text-[20px]" aria-hidden="true">
+                      {card.icon}
+                    </span>
+                  </div>
+                  <h3 className="text-base sm:text-[17px] font-bold tracking-tight text-m3-onSurface truncate">
+                    {card.title}
+                  </h3>
                 </div>
-                <h3 className="text-base sm:text-[17px] font-bold tracking-tight text-m3-onSurface">
-                  {card.title}
-                </h3>
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-[0.12em] ${card.accentText} opacity-80 group-hover:opacity-100 transition-opacity shrink-0`}
+                >
+                  <span className="hidden sm:inline">View exams</span>
+                  <span
+                    className="material-symbols-rounded text-[18px] transition-transform duration-200 group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  >
+                    arrow_forward
+                  </span>
+                </span>
               </div>
 
               <div className="flex items-end justify-between gap-6">
@@ -228,7 +259,7 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
                 </div>
               </div>
 
-              <div className="pt-3.5 border-t border-m3-outline/75 flex items-center justify-between gap-3 text-xs sm:text-sm">
+              <div className="pt-3.5 border-t border-m3-outline/75 flex items-center justify-between gap-3 text-xs sm:text-sm w-full">
                 <span className="inline-flex items-center gap-1.5 text-m3-onSurfaceVariant font-medium">
                   <span className="material-symbols-rounded text-[16px]" aria-hidden="true">
                     event
@@ -243,7 +274,7 @@ export function HomePage({ workspace }: { workspace: StudentWorkspaceData }) {
                   {card.nextExamDate || 'Not scheduled'}
                 </span>
               </div>
-            </section>
+            </button>
           );
         })}
       </section>

@@ -1,13 +1,17 @@
 import { UNIVERSAL_ACADEMIC_DATA } from '../data/universalData';
 import type {
+  AdmissionExamScore,
+  PublicAdmissionProofMeta,
   PublicCollegeExamSummary,
   PublicStudentProfile,
   PublicSubjectSummary,
   StudentWorkspaceData,
 } from '../types/studyWorld';
+import { isAllowedProofMimeType } from './admissionProof';
 import {
   SAFE_ID_PATTERN,
   calculateCoveragePercent,
+  clampDecimalMark,
   computePotentialMarkSummary,
   getAdmissionTrackViewModel,
   getSubjectProgressStats,
@@ -109,7 +113,22 @@ export function buildPublicProfileSnapshot(workspace: StudentWorkspaceData): Pub
   const du = getAdmissionTrackViewModel(workspace, 'dhaka-university');
 
   const roundAvg = (val: number | null) =>
-    val === null ? null : Math.round(val * 10) / 10;
+    val === null ? null : Math.round(val * 100) / 100;
+
+  const mapPublicRecords = (records: AdmissionExamScore[]): PublicAdmissionProofMeta[] =>
+    records.slice(-30).map((r) => ({
+      recordId: r.recordId,
+      date: r.date,
+      marks: clampDecimalMark(r.marks, 500),
+      hasProof: Boolean(r.hasProof),
+      proofName: r.hasProof && r.proofName ? sanitizeText(r.proofName, 120) : null,
+      proofMimeType:
+        r.hasProof && isAllowedProofMimeType(r.proofMimeType) ? r.proofMimeType : null,
+      proofSizeBytes:
+        r.hasProof && typeof r.proofSizeBytes === 'number' && r.proofSizeBytes > 0
+          ? Math.min(750_000, Math.round(r.proofSizeBytes))
+          : null,
+    }));
 
   return {
     userId: workspace.userId,
@@ -133,16 +152,18 @@ export function buildPublicProfileSnapshot(workspace: StudentWorkspaceData): Pub
     collegeExams,
     medicalNextDate: med.nextExamDate || null,
     medicalMaxMarks: Math.min(500, Math.max(1, Math.round(med.maxMarks || 100))),
-    medicalLatestMarks: med.latestMarks !== null ? Math.round(med.latestMarks) : null,
+    medicalLatestMarks: med.latestMarks !== null ? clampDecimalMark(med.latestMarks, 500) : null,
     medicalAverageMarks: roundAvg(med.averageMarks),
     medicalExamCount: med.count,
-    medicalRecentMarks: med.sortedExams.slice(-20).map((r) => Math.min(500, Math.max(0, Math.round(r.marks)))),
+    medicalRecentMarks: med.sortedExams.slice(-20).map((r) => clampDecimalMark(r.marks, 500)),
+    medicalRecords: mapPublicRecords(med.sortedExams),
     duNextDate: du.nextExamDate || null,
-    duMaxMarks: Math.min(500, Math.max(1, Math.round(du.maxMarks || 100))),
-    duLatestMarks: du.latestMarks !== null ? Math.round(du.latestMarks) : null,
+    duMaxMarks: Math.min(500, Math.max(1, Math.round(du.maxMarks || 60))),
+    duLatestMarks: du.latestMarks !== null ? clampDecimalMark(du.latestMarks, 500) : null,
     duAverageMarks: roundAvg(du.averageMarks),
     duExamCount: du.count,
-    duRecentMarks: du.sortedExams.slice(-20).map((r) => Math.min(500, Math.max(0, Math.round(r.marks)))),
+    duRecentMarks: du.sortedExams.slice(-20).map((r) => clampDecimalMark(r.marks, 500)),
+    duRecords: mapPublicRecords(du.sortedExams),
   };
 }
 
