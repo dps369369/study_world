@@ -100,6 +100,7 @@ export function carryForwardUnchangedWeeklyMarks(
       return {
         ...paper,
         previousMark: paper.currentMark,
+        prevMarks: paper.marks ? { ...paper.marks } : (paper.prevMarks ?? null),
         status: 'pending' as const,
         history: [...paper.history, paper.currentMark],
         lastAssessedWeekIso: saturdayIso,
@@ -109,6 +110,7 @@ export function carryForwardUnchangedWeeklyMarks(
       return {
         ...paper,
         currentMark: paper.previousMark,
+        marks: paper.prevMarks ? { ...paper.prevMarks } : paper.marks,
         status: 'pending' as const,
         history: [...paper.history, paper.previousMark],
         lastAssessedWeekIso: saturdayIso,

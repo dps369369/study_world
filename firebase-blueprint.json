@@ -67,6 +67,11 @@
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
           "description": "Most recent Saturday ISO date for which carry-forward ran, or null."
         },
+        "fourthSubjectKey": {
+          "type": "string",
+          "enum": ["biology", "higher-math"],
+          "description": "Student's optional 4th HSC subject for GPA bonus calculation."
+        },
         "initializedAt": {
           "type": "string",
           "format": "date-time"
@@ -180,6 +185,14 @@
           "type": "integer",
           "description": "Personal target mark (0-100) editable anytime, or null."
         },
+        "marks": {
+          "type": "object",
+          "description": "Component breakdown map (mcq: 0-30, cq: 0-70, written: 0-100) or null."
+        },
+        "prevMarks": {
+          "type": "object",
+          "description": "Previous Saturday component breakdown map for carry-forward, or null."
+        },
         "status": {
           "type": "string",
           "enum": ["unassessed", "assessed", "pending"]
@@ -246,6 +259,15 @@
         "mark": {
           "type": "integer",
           "description": "Recorded mark (0-100) or null."
+        },
+        "marks": {
+          "type": "object",
+          "description": "Optional component breakdown map recorded at snapshot time."
+        },
+        "breakdown": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional formatted breakdown summary (e.g. MCQ 22/25 · CQ 40/50 · PRAC 20/25)."
         },
         "status": {
           "type": "string",

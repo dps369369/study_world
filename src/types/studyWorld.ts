@@ -6,6 +6,35 @@ export type AdmissionTrackId = 'medical' | 'dhaka-university';
 export type ExamsViewMode = 'overview' | 'college' | AdmissionTrackId;
 export type RevisionStatus = 'upcoming' | 'completed' | 'missed';
 export type RevisionPatternId = 'balanced' | 'fibonacci' | 'sprint' | 'custom';
+export type PotentialMarkPartKey = 'mcq' | 'cq' | 'written';
+export type FourthSubjectKey = 'biology' | 'higher-math';
+
+export interface PotentialMarkPartDef {
+  key: PotentialMarkPartKey;
+  label: string;
+  max: number;
+  pass: number;
+}
+
+export interface PotentialMarkPaperDef {
+  subjectId: string;
+  groupKey: string;
+  title: string;
+  paper: string;
+  group: SubjectGroup;
+  accent: string;
+  hasPractical: boolean;
+  parts: PotentialMarkPartDef[];
+}
+
+export interface HscSubjectGroupDef {
+  key: string;
+  name: string;
+  maxMarks: number;
+  paperIds: string[];
+}
+
+export type PotentialMarkBreakdown = Partial<Record<PotentialMarkPartKey, number | null>>;
 
 export interface UniversalTopic {
   topicId: string;
@@ -68,6 +97,8 @@ export interface PotentialMarkPaperRecord {
   status: PaperStatus;
   history: number[];
   lastAssessedWeekIso: string | null;
+  marks?: PotentialMarkBreakdown | null;
+  prevMarks?: PotentialMarkBreakdown | null;
 }
 
 export interface PotentialMarkHistoryEntry {
@@ -79,6 +110,8 @@ export interface PotentialMarkHistoryEntry {
   prev: number | null;
   mark: number | null;
   status: PaperStatus;
+  marks?: PotentialMarkBreakdown | null;
+  breakdown?: string | null;
 }
 
 export interface CollegeExamRecord {
@@ -154,6 +187,7 @@ export interface StudentWorkspaceData {
   email: string;
   photoURL: string | null;
   lastCarriedForwardSatIso: string | null;
+  fourthSubjectKey?: FourthSubjectKey;
   subjectProgress: Record<string, SubjectProgressRecord>;
   customTopicsByChapter: Record<string, CustomTopicRecord[]>;
   potentialMarks: {

@@ -59,11 +59,15 @@ export function Header({
   onNavigate,
   onOpenSearch,
   onOpenMyProfile,
+  isDemoMode = false,
+  onExitDemo,
 }: {
   activePage: PageId;
   onNavigate: (page: PageId) => void;
   onOpenSearch: () => void;
   onOpenMyProfile: () => void;
+  isDemoMode?: boolean;
+  onExitDemo?: () => void;
 }) {
   const { user, workspace, signOutUser } = useAuth();
   const displayName = workspace?.displayName || user?.displayName || user?.email || 'Student';
@@ -104,26 +108,37 @@ export function Header({
               search
             </span>
           </button>
-          {user && (
-            <>
-              <HeaderAvatarButton
-                name={displayName}
-                photoURL={avatarUrl}
-                size="md"
-                onClick={onOpenMyProfile}
-              />
-              <button
-                type="button"
-                onClick={signOutUser}
-                aria-label="Sign out"
-                title={`Sign out (${user.email || displayName})`}
-                className="cta-press inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/90 border border-m3-outline text-m3-onSurfaceVariant hover:text-m3-onSurface cursor-pointer"
-              >
-                <span className="material-symbols-rounded text-[16px]" aria-hidden="true">
-                  logout
-                </span>
-              </button>
-            </>
+          {isDemoMode && onExitDemo ? (
+            <button
+              type="button"
+              onClick={onExitDemo}
+              aria-label="Exit demo mode"
+              className="cta-press inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-slate-900 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
+            >
+              <span>Exit</span>
+            </button>
+          ) : (
+            user && (
+              <>
+                <HeaderAvatarButton
+                  name={displayName}
+                  photoURL={avatarUrl}
+                  size="md"
+                  onClick={onOpenMyProfile}
+                />
+                <button
+                  type="button"
+                  onClick={signOutUser}
+                  aria-label="Sign out"
+                  title={`Sign out (${user.email || displayName})`}
+                  className="cta-press inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/90 border border-m3-outline text-m3-onSurfaceVariant hover:text-m3-onSurface cursor-pointer"
+                >
+                  <span className="material-symbols-rounded text-[16px]" aria-hidden="true">
+                    logout
+                  </span>
+                </button>
+              </>
+            )
           )}
         </div>
       </div>
@@ -191,27 +206,40 @@ export function Header({
             <span className="hidden lg:inline">Search</span>
           </button>
 
-          {user && (
-            <div className="inline-flex items-center gap-1.5 pl-1 pr-1.5 py-1 rounded-full bg-m3-surface/95 border border-m3-outline shadow-sm shrink-0">
-              <HeaderAvatarButton
-                name={displayName}
-                photoURL={avatarUrl}
-                size="sm"
-                onClick={onOpenMyProfile}
-              />
-              <button
-                type="button"
-                onClick={signOutUser}
-                aria-label="Sign out"
-                title={`Sign out (${user.email || displayName})`}
-                className="cta-press inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold text-m3-onSurfaceVariant hover:text-m3-onSurface hover:bg-m3-bg transition cursor-pointer"
-              >
-                <span className="material-symbols-rounded text-[15px]" aria-hidden="true">
-                  logout
-                </span>
-                <span className="hidden xl:inline">Sign Out</span>
-              </button>
-            </div>
+          {isDemoMode && onExitDemo ? (
+            <button
+              type="button"
+              onClick={onExitDemo}
+              className="cta-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <span className="material-symbols-rounded text-[15px]" aria-hidden="true">
+                login
+              </span>
+              <span>Sign In / Exit</span>
+            </button>
+          ) : (
+            user && (
+              <div className="inline-flex items-center gap-1.5 pl-1 pr-1.5 py-1 rounded-full bg-m3-surface/95 border border-m3-outline shadow-sm shrink-0">
+                <HeaderAvatarButton
+                  name={displayName}
+                  photoURL={avatarUrl}
+                  size="sm"
+                  onClick={onOpenMyProfile}
+                />
+                <button
+                  type="button"
+                  onClick={signOutUser}
+                  aria-label="Sign out"
+                  title={`Sign out (${user.email || displayName})`}
+                  className="cta-press inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold text-m3-onSurfaceVariant hover:text-m3-onSurface hover:bg-m3-bg transition cursor-pointer"
+                >
+                  <span className="material-symbols-rounded text-[15px]" aria-hidden="true">
+                    logout
+                  </span>
+                  <span className="hidden xl:inline">Sign Out</span>
+                </button>
+              </div>
+            )
           )}
         </div>
       </div>

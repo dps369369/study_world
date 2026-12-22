@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Potential Mark — Full HSC Algorithm Prototype</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    body {
+      background: #f4f7fb;
+      color: #0f172a;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .pm-hero {
+      background:
+        radial-gradient(circle at 82% 28%, rgba(16, 185, 129, 0.18), transparent 36%),
+        radial-gradient(circle at 18% 12%, rgba(37, 99, 235, 0.24), transparent 42%),
+        linear-gradient(135deg, #071324 0%, #0b1c36 52%, #07222b 100%);
+      position: relative;
+      overflow: hidden;
+    }
+    .pm-hero.is-failed {
+      background:
+        radial-gradient(circle at 82% 28%, rgba(244, 63, 94, 0.24), transparent 40%),
+        linear-gradient(135deg, #1b0a12 0%, #2a1019 52%, #111827 100%);
+    }
+    .pm-hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+      background-size: 32px 32px;
+      pointer-events: none;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="number"] { -moz-appearance: textfield; }
+    .pm-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+  </style>
+</head>
+<body class="antialiased p-4 sm:p-6">
+  <div class="max-w-5xl mx-auto space-y-5">
+
+    <!-- Page Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-900 leading-tight">Potential Mark</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Weekly self-estimated HSC performance across all 13 subject papers (7 HSC subjects)</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="toggle-sat-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer transition">
+          Simulate Saturday: OFF
+        </button>
+        <button id="load-sample-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer transition">
+          Load Sample Marks
+        </button>
+        <button id="load-fail-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer transition">
+          Test Component Fail
+        </button>
+        <button id="clear-all-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer transition">
+          Reset Empty
+        </button>
+      </div>
+    </div>
+
+    <!-- Dark Navy Hero Card (minimal by default, details hidden behind toggle) -->
+    <section id="hero-card" class="pm-hero rounded-2xl px-6 py-6 sm:px-8 sm:py-7 text-white shadow-lg border border-slate-800/60">
+      <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div class="space-y-2">
+          <div id="hero-kicker" class="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-sky-300">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5"/></svg>
+            <span>Expected HSC Total</span>
+          </div>
+          <div class="flex items-baseline gap-2.5 flex-wrap">
+            <span id="hero-total" class="text-4xl sm:text-5xl font-extrabold tracking-tight tabular-nums text-white">—</span>
+            <span class="text-lg sm:text-xl font-semibold text-slate-400 tabular-nums">/ 1,300</span>
+            <span id="hero-grade-pill" class="hidden ml-1 px-2.5 py-0.5 rounded-lg text-xs font-bold border tabular-nums"></span>
+            <span id="hero-golden-pill" class="hidden px-2.5 py-0.5 rounded-lg text-xs font-bold bg-amber-400/20 text-amber-200 border border-amber-300/40">Golden A+</span>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2 shrink-0">
+          <div class="rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 min-w-[196px]">
+            <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Status</p>
+            <p id="hero-status" class="text-sm font-bold text-white mt-0.5 tabular-nums">0 / 13 papers assessed</p>
+          </div>
+          <label class="rounded-xl bg-white/5 border border-white/10 px-4 py-2 min-w-[196px] flex items-center justify-between gap-2 text-xs text-slate-300">
+            <span class="font-semibold">4th Sub:</span>
+            <select id="fourth-subject-select" class="bg-slate-900/80 text-white border border-white/20 rounded-lg px-2 py-0.5 text-xs font-bold focus:outline-none">
+              <option value="biology">Biology</option>
+              <option value="higher-math">Higher Math</option>
+            </select>
+          </label>
+          <button id="toggle-details-btn" type="button" class="rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-4 py-2 min-w-[196px] flex items-center justify-between gap-2 text-xs font-bold text-white cursor-pointer transition">
+            <span>Details</span>
+            <svg id="details-chevron" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Hidden Details Table -->
+      <div id="hero-details-panel" class="hidden relative z-10 mt-5 pt-5 border-t border-white/10 space-y-4"></div>
+    </section>
+
+    <!-- 4 Section Tabs -->
+    <div class="inline-flex items-center gap-1 p-1.5 rounded-2xl pm-card overflow-x-auto max-w-full">
+      <button data-tab="assessment" class="pm-tab inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer bg-slate-900 text-white shadow-sm whitespace-nowrap transition">
+        <span>Weekly Assessment</span>
+      </button>
+      <button data-tab="growth" class="pm-tab inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer text-slate-600 hover:text-slate-900 whitespace-nowrap transition">
+        <span>Growth</span>
+      </button>
+      <button data-tab="charts" class="pm-tab inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer text-slate-600 hover:text-slate-900 whitespace-nowrap transition">
+        <span>Progress Charts</span>
+      </button>
+      <button data-tab="history" class="pm-tab inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer text-slate-600 hover:text-slate-900 whitespace-nowrap transition">
+        <span>History</span>
+      </button>
+    </div>
+
+    <!-- Tab Panels -->
+    <div id="panel-assessment" class="space-y-4"></div>
+    <div id="panel-growth" class="hidden space-y-4"></div>
+    <div id="panel-charts" class="hidden space-y-4"></div>
+    <div id="panel-history" class="hidden space-y-4"></div>
+  </div>
+
+  <!-- Subject Chart Detail Modal (Total + MCQ + CQ 6-Month Comparison) -->
+  <div id="chart-detail-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+    <div class="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div>
+          <p class="text-[11px] font-bold uppercase tracking-[0.15em] text-blue-700">6-Period Component Comparison</p>
+          <h2 id="chart-detail-title" class="text-base sm:text-lg font-extrabold text-slate-900">Subject Details</h2>
+        </div>
+        <button id="close-chart-detail-btn" type="button" class="w-8 h-8 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 font-bold cursor-pointer flex items-center justify-center">✕</button>
+      </div>
+      <div id="chart-detail-body" class="p-5 sm:p-6 overflow-y-auto space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- Saturday Add / Update Marks Modal (Horizontal Step-by-Step Carousel) -->
+  <div id="mark-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+    <div class="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div>
+          <p class="text-[11px] font-bold uppercase tracking-[0.15em] text-blue-700">Saturday Assessment Entry</p>
+          <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Add / Update Marks</h2>
+        </div>
+        <button id="close-modal-btn" type="button" class="w-8 h-8 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 font-bold cursor-pointer flex items-center justify-center">✕</button>
+      </div>
+
+      <!-- Horizontal Subject Tabs / Progress Strip -->
+      <div id="modal-subject-strip" class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto"></div>
+
+      <!-- Sliding Carousel Viewport -->
+      <div class="overflow-hidden flex-1">
+        <div id="modal-carousel-track" class="flex transition-transform duration-300 ease-out"></div>
+      </div>
+
+      <!-- Modal Footer Navigation -->
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+        <button id="modal-prev-btn" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">← Previous</button>
+        <span id="modal-step-indicator" class="text-xs font-bold text-slate-500 tabular-nums">1 / 7</span>
+        <div class="flex items-center gap-2">
+          <button id="modal-next-btn" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer">Next →</button>
+          <button id="modal-done-btn" type="button" class="hidden px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer">Done &amp; Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const UNIVERSAL_PRACTICAL = 20;
+    const PRACTICAL_MAX = 25;
+
+    const SUBJECT_DEFS = [
+      { id: 'bangla-1st', groupKey: 'bangla', title: 'Bangla', paper: '1st Paper', group: 'Languages', accent: '#B45309', hasPractical: false, parts: [{ key: 'mcq', label: 'MCQ', max: 30, pass: 10 }, { key: 'cq', label: 'CQ', max: 70, pass: 23 }] },
+      { id: 'bangla-2nd', groupKey: 'bangla', title: 'Bangla', paper: '2nd Paper', group: 'Languages', accent: '#D97706', hasPractical: false, parts: [{ key: 'written', label: 'WRITTEN', max: 100, pass: 33 }] },
+      { id: 'english-1st', groupKey: 'english', title: 'English', paper: '1st Paper', group: 'Languages', accent: '#BE185D', hasPractical: false, parts: [{ key: 'written', label: 'WRITTEN', max: 100, pass: 33 }] },
+      { id: 'english-2nd', groupKey: 'english', title: 'English', paper: '2nd Paper', group: 'Languages', accent: '#9D174D', hasPractical: false, parts: [{ key: 'written', label: 'WRITTEN', max: 100, pass: 33 }] },
+      { id: 'ict', groupKey: 'ict', title: 'ICT', paper: '', group: 'Computing', accent: '#0891B2', hasPractical: true, parts: [{ key: 'mcq', label: 'MCQ', max: 25, pass: 8 }, { key: 'cq', label: 'CQ', max: 50, pass: 17 }] },
+      { id: 'physics-1st', groupKey: 'physics', title: 'Physics', paper: '1st Paper', group: 'Science', accent: '#1D4ED8', hasPractical: true, parts: [{ key: 'mcq', label: 'MCQ', max: 25, pass: 8 }, { key: 'cq', label: 'CQ', max: 50, pass: 17 }] },
+      { id: 'physics-2nd', groupKey: 'physics', title: 'Physics', paper: '2nd Paper', group: 'Science', accent: '#0284C7', hasPractical: true, parts: [{ key: 'mcq', label: 'MCQ', max: 25, pass: 8 }, { key: 'cq', label: 'CQ', max: 50, pass: 17 }] },
+      { id: 'chemistry-1st', groupKey: 'chemistry', title: 'Chemistry', paper: '1st Paper', group: 'Science', accent: '#7C3AED', hasPractical: true, parts: [{ key: 'mcq', label: 'MCQ', max: 25, pass: 8 }, { key: 'cq', label: 'CQ', max: 50, pass: 17 }] },
+      { id: 'chemistry-2nd', groupKey: 'chemistry', title: 'Chemistry', paper: '2nd Paper', group: 'Science', accent: '#4338CA', hasPractical: true, parts: [{ key: 'mcq', label: 'MCQ', max: 25, pass: 8 }, { key: 'cq', label: 'CQ', max: 50, pass: 17 }] },
+      { id: 'biology-1st', groupKey: 'biology', title: 'Biology', paper: '1st Paper', group: 'Science', accent: '#059669', hasPractical: true, parts: [{ key: 'mcq', label: 'MCQ', max: 25, pass: 8 }, { key: 'cq', label: 'CQ', max: 50, pass: 17 }] },
+      { id: 'biology-2nd', groupKey: 'biology', title: 'Biology', paper: '2nd Paper', group: 'Science', accent: '#15803D', hasPractical: true, parts: [{ key: 'mcq', label: 'MCQ', max: 25, pass: 8 }, { key: 'cq', label: 'CQ', max: 50, pass: 17 }] },
+      { id: 'higher-math-1st', groupKey: 'higher-math', title: 'Higher Math', paper: '1st Paper', group: 'Science', accent: '#0F766E', hasPractical: true, parts: [{ key: 'mcq', label: 'MCQ', max: 25, pass: 8 }, { key: 'cq', label: 'CQ', max: 50, pass: 17 }] },
+      { id: 'higher-math-2nd', groupKey: 'higher-math', title: 'Higher Math', paper: '2nd Paper', group: 'Science', accent: '#0D9488', hasPractical: true, parts: [{ key: 'mcq', label: 'MCQ', max: 25, pass: 8 }, { key: 'cq', label: 'CQ', max: 50, pass: 17 }] },
+    ];
+
+    const HSC_SUBJECT_GROUPS = [
+      { key: 'bangla', name: 'Bangla', maxMarks: 200, paperIds: ['bangla-1st', 'bangla-2nd'] },
+      { key: 'english', name: 'English', maxMarks: 200, paperIds: ['english-1st', 'english-2nd'] },
+      { key: 'ict', name: 'ICT', maxMarks: 100, paperIds: ['ict'] },
+      { key: 'physics', name: 'Physics', maxMarks: 200, paperIds: ['physics-1st', 'physics-2nd'] },
+      { key: 'chemistry', name: 'Chemistry', maxMarks: 200, paperIds: ['chemistry-1st', 'chemistry-2nd'] },
+      { key: 'biology', name: 'Biology', maxMarks: 200, paperIds: ['biology-1st', 'biology-2nd'] },
+      { key: 'higher-math', name: 'Higher Math', maxMarks: 200, paperIds: ['higher-math-1st', 'higher-math-2nd'] },
+    ];
+
+    const SAMPLE_DATA = {
+      'bangla-1st': { prev: 78, marks: { mcq: 25, cq: 58 }, history: [72, 73, 75, 76, 78, 83] },
+      'bangla-2nd': { prev: 75, marks: { written: 77 }, history: [70, 71, 72, 73, 75, 77] },
+      'english-1st': { prev: 82, marks: { written: 86 }, history: [77, 78, 80, 81, 82, 86] },
+      'english-2nd': { prev: 79, marks: { written: 81 }, history: [74, 75, 76, 78, 79, 81] },
+      'ict': { prev: 84, marks: { mcq: 23, cq: 44 }, history: [78, 80, 81, 83, 84, 87] },
+      'physics-1st': { prev: 79, marks: { mcq: 22, cq: 40 }, history: [73, 74, 76, 78, 79, 82] },
+      'physics-2nd': { prev: 70, marks: { mcq: 18, cq: 33 }, history: [65, 67, 68, 69, 70, 71] },
+      'chemistry-1st': { prev: 75, marks: { mcq: 20, cq: 39 }, history: [69, 71, 72, 74, 75, 79] },
+      'chemistry-2nd': { prev: 69, marks: { mcq: 18, cq: 34 }, history: [64, 65, 66, 68, 69, 72] },
+      'biology-1st': { prev: 75, marks: { mcq: 21, cq: 38 }, history: [70, 71, 73, 74, 75, 79] },
+      'biology-2nd': { prev: 72, marks: { mcq: 19, cq: 36 }, history: [66, 68, 69, 71, 72, 75] },
+      'higher-math-1st': { prev: 82, marks: { mcq: 23, cq: 42 }, history: [76, 78, 79, 81, 82, 85] },
+      'higher-math-2nd': { prev: 73, marks: { mcq: 19, cq: 37 }, history: [68, 69, 71, 72, 73, 76] },
+    };
+
+    const WEEKS = ['W7', 'W8', 'W9', 'W10', 'W11', 'W12'];
+    const STORAGE_KEY = 'sw_pm_experiment_v1';
+    let isSaturday = false;
+    let showDetails = false;
+    let modalOpen = false;
+    let modalSlideIdx = 0;
+    let activeTab = 'assessment';
+    let fourthSubjectKey = 'biology';
+    let chartGroup = 'All';
+    let overallChartMode = 'overall'; // 'overall' | 'cq' | 'mcq'
+    let growthSort = 'sixWeek';
+    let historyFilter = 'all';
+    let historyLog = [];
+
+    let state = SUBJECT_DEFS.map(def => ({
+      ...def,
+      prev: null,
+      prevMarks: null,
+      marks: Object.fromEntries(def.parts.map(p => [p.key, null])),
+      history: [],
+    }));
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ state, fourthSubjectKey, historyLog }));
+      } catch {}
+    }
+
+    function loadFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.state) && parsed.state.length === SUBJECT_DEFS.length) {
+          state = parsed.state;
+        }
+        if (parsed.fourthSubjectKey) fourthSubjectKey = parsed.fourthSubjectKey;
+        if (Array.isArray(parsed.historyLog)) historyLog = parsed.historyLog;
+      } catch {}
+    }
+
+    function showToast(message) {
+      let toast = document.getElementById('pm-toast');
+      if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'pm-toast';
+        toast.className = 'fixed bottom-5 right-5 z-[60] px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-lg transition-all duration-300 opacity-0 translate-y-2 pointer-events-none';
+        document.body.appendChild(toast);
+      }
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2400);
+    }
+
+    function getPaperTotal(paper) {
+      const vals = paper.parts
+        .map(p => paper.marks[p.key])
+        .filter(v => v !== null && v !== undefined && v !== '');
+      if (!vals.length) return null;
+      const enteredSum = vals.reduce((a, b) => a + Number(b), 0);
+      return paper.hasPractical ? enteredSum + UNIVERSAL_PRACTICAL : enteredSum;
+    }
+
+    // Strict Bangladesh HSC grading (no rounding up on fractions)
+    function gradeFromMarks(total, maxMarks) {
+      if (maxMarks === 100) {
+        if (total >= 80) return { grade: 'A+', gp: 5.0 };
+        if (total >= 70) return { grade: 'A', gp: 4.0 };
+        if (total >= 60) return { grade: 'A-', gp: 3.5 };
+        if (total >= 50) return { grade: 'B', gp: 3.0 };
+        if (total >= 40) return { grade: 'C', gp: 2.0 };
+        if (total >= 33) return { grade: 'D', gp: 1.0 };
+        return { grade: 'F', gp: 0.0 };
+      }
+      // 200-mark combined subject
+      if (total >= 160) return { grade: 'A+', gp: 5.0 };
+      if (total >= 140) return { grade: 'A', gp: 4.0 };
+      if (total >= 120) return { grade: 'A-', gp: 3.5 };
+      if (total >= 100) return { grade: 'B', gp: 3.0 };
+      if (total >= 80) return { grade: 'C', gp: 2.0 };
+      if (total >= 66) return { grade: 'D', gp: 1.0 };
+      return { grade: 'F', gp: 0.0 };
+    }
+
+    function evaluateSubject(group) {
+      const papers = group.paperIds.map(id => state.find(p => p.id === id));
+      const totals = papers.map(getPaperTotal);
+      const assessedPapers = totals.filter(t => t !== null).length;
+
+      if (assessedPapers === 0) {
+        return { ...group, status: 'unassessed', total: null, grade: '—', gp: null, failReasons: [], assessedPapers: 0 };
+      }
+
+      const failReasons = [];
+      const sumTotal = totals.reduce((a, b) => a + (b || 0), 0);
+
+      // Check every individual paper's component pass marks strictly
+      // (failing ANY component in ANY paper immediately fails the subject)
+      papers.forEach(paper => {
+        if (getPaperTotal(paper) === null) return;
+        const shortName = paper.paper ? `${paper.paper.split(' ')[0]}` : paper.title;
+        paper.parts.forEach(part => {
+          const val = paper.marks[part.key];
+          if (val !== null && val !== '' && Number(val) < part.pass) {
+            failReasons.push(`${shortName} ${part.label} ${val}/${part.max} (<${part.pass})`);
+          }
+        });
+        if (paper.hasPractical && UNIVERSAL_PRACTICAL < 8) {
+          failReasons.push(`${shortName} PRAC ${UNIVERSAL_PRACTICAL}/25 (<8)`);
+        }
+      });
+
+      // Only assign final pass/fail/grade once all papers of the subject have marks entered
+      if (assessedPapers === papers.length) {
+        if (sumTotal < (group.maxMarks === 100 ? 33 : 66)) {
+          failReasons.push(`Total ${sumTotal}/${group.maxMarks} (<${group.maxMarks === 100 ? 33 : 66})`);
+        }
+
+        if (failReasons.length > 0) {
+          return { ...group, status: 'fail', total: sumTotal, grade: 'F', gp: 0.0, failReasons, assessedPapers };
+        }
+        const { grade, gp } = gradeFromMarks(sumTotal, group.maxMarks);
+        return { ...group, status: 'pass', total: sumTotal, grade, gp, failReasons: [], assessedPapers };
+      }
+
+      // Partial subject (only 1 of 2 papers entered) — still surface any component fail immediately
+      if (failReasons.length > 0) {
+        return { ...group, status: 'fail', total: sumTotal, grade: 'F', gp: 0.0, failReasons, assessedPapers };
+      }
+      return { ...group, status: 'partial', total: sumTotal, grade: '—', gp: null, failReasons: [], assessedPapers };
+    }
+
+    function computeOverallHSC() {
+      const results = HSC_SUBJECT_GROUPS.map(evaluateSubject);
+      const assessedPaperCount = state.filter(p => getPaperTotal(p) !== null).length;
+      const grandTotal = state.reduce((s, p) => s + (getPaperTotal(p) || 0), 0);
+
+      const fourth = results.find(r => r.key === fourthSubjectKey);
+      const main6 = results.filter(r => r.key !== fourthSubjectKey);
+      const fullyAssessedMain = main6.filter(r => r.status === 'pass' || r.status === 'fail');
+      const failedMain = main6.filter(r => r.status === 'fail');
+
+      let main6Sum = null, bonus = 0, finalGpa = null, finalGrade = '—', isGolden = false, examFailed = false;
+
+      if (failedMain.length > 0) {
+        examFailed = true;
+        finalGrade = 'F';
+        finalGpa = '0.00';
+      }
+
+      if (fullyAssessedMain.length === 6) {
+        main6Sum = main6.reduce((s, r) => s + r.gp, 0);
+        const fourthGp = (fourth && (fourth.status === 'pass' || fourth.status === 'fail')) ? fourth.gp : 0;
+        bonus = Math.max(0, fourthGp - 2.0);
+
+        if (!examFailed) {
+          const gpaNum = Math.min(5.0, (main6Sum + bonus) / 6);
+          finalGpa = gpaNum.toFixed(2);
+          if (gpaNum >= 5.0) finalGrade = 'A+';
+          else if (gpaNum >= 4.0) finalGrade = 'A';
+          else if (gpaNum >= 3.5) finalGrade = 'A-';
+          else if (gpaNum >= 3.0) finalGrade = 'B';
+          else if (gpaNum >= 2.0) finalGrade = 'C';
+          else finalGrade = 'D';
+
+          isGolden = main6.every(r => r.gp === 5.0) && fourth && fourth.gp === 5.0;
+        }
+      }
+
+      return { results, assessedPaperCount, grandTotal, main6Sum, bonus, finalGpa, finalGrade, isGolden, examFailed, failedMain };
+    }
+
+    function formatBreakdown(paper) {
+      const parts = paper.parts
+        .filter(p => paper.marks[p.key] !== null && paper.marks[p.key] !== undefined && paper.marks[p.key] !== '')
+        .map(p => `${p.label} ${paper.marks[p.key]}/${p.max}`);
+      if (parts.length && paper.hasPractical) parts.push(`PRAC ${UNIVERSAL_PRACTICAL}/${PRACTICAL_MAX}`);
+      return parts.join(' · ');
+    }
+
+    function getComponentStats() {
+      let mcq = [0, 0], cq = [0, 0];
+      state.forEach(paper => {
+        paper.parts.forEach(p => {
+          const val = paper.marks[p.key];
+          if (val !== null && val !== undefined && val !== '') {
+            if (p.key === 'mcq') { mcq[0] += Number(val); mcq[1] += p.max; }
+            else if (p.key === 'cq' || p.key === 'written') { cq[0] += Number(val); cq[1] += p.max; }
+          }
+        });
+      });
+      return {
+        mcq: mcq[1] ? Math.round((mcq[0] / mcq[1]) * 100) : null,
+        cq: cq[1] ? Math.round((cq[0] / cq[1]) * 100) : null,
+      };
+    }
+
+    function gradeBadgeClass(grade) {
+      if (grade === 'A+') return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+      if (grade === 'F') return 'bg-rose-50 text-rose-800 border-rose-200';
+      if (grade === '—') return 'bg-slate-100 text-slate-500 border-slate-200';
+      return 'bg-blue-50 text-blue-800 border-blue-200';
+    }
+
+    function renderHero() {
+      const h = computeOverallHSC();
+      const heroCard = document.getElementById('hero-card');
+      heroCard.classList.toggle('is-failed', h.examFailed);
+
+      document.getElementById('hero-total').textContent = h.assessedPaperCount ? h.grandTotal.toLocaleString() : '—';
+      document.getElementById('hero-status').textContent = `${h.assessedPaperCount} / 13 papers assessed`;
+
+      const pill = document.getElementById('hero-grade-pill');
+      const goldenPill = document.getElementById('hero-golden-pill');
+      goldenPill.classList.toggle('hidden', !h.isGolden);
+
+      if (!h.assessedPaperCount) {
+        pill.classList.add('hidden');
+      } else if (h.examFailed) {
+        pill.textContent = 'FAIL · GPA 0.00';
+        pill.className = 'ml-1 px-2.5 py-0.5 rounded-lg text-xs font-bold border bg-rose-500/20 text-rose-200 border-rose-400/40 tabular-nums';
+        pill.classList.remove('hidden');
+      } else if (h.finalGpa !== null) {
+        pill.textContent = `${h.finalGrade} · GPA ${h.finalGpa}`;
+        pill.className = 'ml-1 px-2.5 py-0.5 rounded-lg text-xs font-bold border bg-emerald-400/20 text-emerald-200 border-emerald-400/30 tabular-nums';
+        pill.classList.remove('hidden');
+      } else {
+        pill.textContent = 'Incomplete';
+        pill.className = 'ml-1 px-2.5 py-0.5 rounded-lg text-xs font-bold border bg-slate-500/20 text-slate-200 border-slate-400/30 tabular-nums';
+        pill.classList.remove('hidden');
+      }
+
+      const detailsPanel = document.getElementById('hero-details-panel');
+      const chevron = document.getElementById('details-chevron');
+      detailsPanel.classList.toggle('hidden', !showDetails);
+      chevron.classList.toggle('rotate-180', showDetails);
+
+      if (!showDetails) return;
+
+      const c = getComponentStats();
+      detailsPanel.innerHTML = `
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs tabular-nums">
+          <div class="rounded-xl bg-white/5 border border-white/10 px-3 py-2"><p class="text-slate-400">Main 6 GP</p><p class="font-bold text-white mt-0.5">${h.main6Sum !== null ? `${h.main6Sum.toFixed(2)} / 30` : '—'}</p></div>
+          <div class="rounded-xl bg-white/5 border border-white/10 px-3 py-2"><p class="text-slate-400">4th Bonus</p><p class="font-bold text-emerald-300 mt-0.5">${h.main6Sum !== null ? `+${h.bonus.toFixed(2)}` : '—'}</p></div>
+          <div class="rounded-xl bg-white/5 border border-white/10 px-3 py-2"><p class="text-slate-400">MCQ Avg</p><p class="font-bold text-white mt-0.5">${c.mcq !== null ? `${c.mcq}%` : '—'}</p></div>
+          <div class="rounded-xl bg-white/5 border border-white/10 px-3 py-2"><p class="text-slate-400">CQ / Written</p><p class="font-bold text-white mt-0.5">${c.cq !== null ? `${c.cq}%` : '—'}</p></div>
+          <div class="rounded-xl bg-white/5 border border-white/10 px-3 py-2"><p class="text-slate-400">Practical</p><p class="font-bold text-emerald-300 mt-0.5">20 / 25</p></div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-white/10 bg-white/[0.03]">
+          <table class="w-full text-left text-xs tabular-nums">
+            <thead class="text-[11px] uppercase tracking-wider text-slate-400 border-b border-white/10">
+              <tr>
+                <th class="px-3.5 py-2 font-semibold">Subject</th>
+                <th class="px-3.5 py-2 font-semibold text-right">Marks</th>
+                <th class="px-3.5 py-2 font-semibold text-center">Grade</th>
+                <th class="px-3.5 py-2 font-semibold text-right">GP</th>
+                <th class="px-3.5 py-2 font-semibold">Status / Reason</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-white/10">
+              ${h.results.map(r => `
+                <tr>
+                  <td class="px-3.5 py-2 font-semibold text-white">${r.name}${r.key === fourthSubjectKey ? ' <span class="text-[10px] text-amber-300 ml-1">(4th)</span>' : ''}</td>
+                  <td class="px-3.5 py-2 text-right text-slate-200">${r.total !== null ? `${r.total}/${r.maxMarks}` : `—/${r.maxMarks}`}</td>
+                  <td class="px-3.5 py-2 text-center font-bold ${r.grade === 'F' ? 'text-rose-300' : r.grade === 'A+' ? 'text-emerald-300' : 'text-sky-200'}">${r.grade}</td>
+                  <td class="px-3.5 py-2 text-right text-slate-200">${r.gp !== null ? r.gp.toFixed(2) : '—'}</td>
+                  <td class="px-3.5 py-2 ${r.failReasons.length ? 'text-rose-300 font-semibold' : 'text-slate-300'}">${r.failReasons.length ? r.failReasons.join(', ') : (r.status === 'pass' ? 'Passed' : 'Pending')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderAssessment() {
+      const panel = document.getElementById('panel-assessment');
+      const h = computeOverallHSC();
+      const pct = Math.round((h.assessedPaperCount / 13) * 100);
+
+      // Read-only clean subject cards (marks can only be edited via the Saturday Add Marks carousel modal)
+      const subjectCardsHTML = h.results.map(subRes => {
+        const isFourth = subRes.key === fourthSubjectKey;
+        const papers = subRes.paperIds.map(id => state.find(p => p.id === id));
+
+        const paperRowsHTML = papers.map(paper => {
+          const total = getPaperTotal(paper);
+          const breakdown = formatBreakdown(paper);
+          return `
+            <div class="px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-1.5 h-6 rounded-full shrink-0" style="background-color: ${paper.accent};"></span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-sm sm:text-[15px] font-bold text-slate-900">${paper.title}</span>
+                    ${paper.paper ? `<span class="text-xs font-semibold" style="color: ${paper.accent};">${paper.paper}</span>` : ''}
+                  </div>
+                  <p class="text-xs text-slate-500 tabular-nums mt-0.5">${breakdown || 'Not assessed yet'}</p>
+                </div>
+              </div>
+              <div class="pl-4 sm:pl-0 flex items-center justify-end gap-3 shrink-0 tabular-nums">
+                <span class="text-xs font-medium text-slate-400">Prev: ${paper.prev !== null ? paper.prev : '—'}</span>
+                <div class="text-right min-w-[66px]">
+                  <span class="text-lg font-extrabold text-slate-900">${total !== null ? total : '—'}</span><span class="text-xs font-semibold text-slate-400">/100</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="pm-card rounded-2xl overflow-hidden">
+            <div class="px-4 sm:px-5 py-2.5 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-sm font-extrabold text-slate-900">${subRes.name}</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${isFourth ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/70 text-slate-600'}">
+                  ${isFourth ? '4th Subject' : 'Main'}
+                </span>
+                ${subRes.failReasons.length ? `<span class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">Failed: ${subRes.failReasons.join(' · ')}</span>` : ''}
+              </div>
+              <div class="flex items-center gap-2.5 tabular-nums">
+                <span class="text-xs font-bold text-slate-600">${subRes.total !== null ? `${subRes.total} / ${subRes.maxMarks}` : `— / ${subRes.maxMarks}`}</span>
+                <span class="text-xs font-extrabold px-2 py-0.5 rounded-md border ${gradeBadgeClass(subRes.grade)}">
+                  ${subRes.grade}${subRes.gp !== null ? ` (${subRes.gp.toFixed(2)})` : ''}
+                </span>
+              </div>
+            </div>
+            <div class="divide-y divide-slate-100">${paperRowsHTML}</div>
+          </div>
+        `;
+      }).join('');
+
+      panel.innerHTML = `
+        <div class="pm-card rounded-2xl px-5 py-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <div>
+              <p class="text-[11px] font-bold uppercase tracking-[0.15em] text-blue-700">Weekly Assessment</p>
+              <h3 class="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5">${isSaturday ? 'Open Today (Saturday)' : 'Next: December 26, 2026'}</h3>
+            </div>
+            <div class="h-8 w-px bg-slate-200 hidden sm:block"></div>
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Saturday Cycle</p>
+              <p class="text-xs sm:text-sm font-bold mt-0.5 ${isSaturday ? 'text-emerald-700' : 'text-amber-700'}">
+                ${isSaturday ? 'Unlocked · Ready to update' : 'Locked · Opens Saturday (4d)'}
+              </p>
+            </div>
+            <div class="h-8 w-px bg-slate-200 hidden sm:block"></div>
+            <div class="min-w-[160px]">
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="font-semibold text-slate-500">Completion</span>
+                <span class="font-bold text-slate-900 tabular-nums">${h.assessedPaperCount} / 13 papers</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full rounded-full bg-blue-600 transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          </div>
+          <button type="button" id="open-add-marks-btn" ${isSaturday ? '' : 'disabled'} class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white shrink-0 transition ${isSaturday ? 'bg-slate-900 hover:bg-slate-800 cursor-pointer shadow-sm' : 'bg-slate-400 cursor-not-allowed'}">
+            ${isSaturday ? 'Add / Update Marks' : 'Locked Until Saturday'}
+          </button>
+        </div>
+
+        ${!isSaturday ? `
+          <div class="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900 font-medium">
+            This table is fixed and read-only. Marks can only be added or changed on <strong>Saturdays</strong> using the <strong>Add / Update Marks</strong> button above. Toggle <strong>Simulate Saturday</strong> to test it.
+          </div>
+        ` : ''}
+
+        <div class="space-y-3">${subjectCardsHTML}</div>
+      `;
+
+      document.getElementById('open-add-marks-btn')?.addEventListener('click', () => {
+        if (!isSaturday) return;
+        openMarkModal(0);
+      });
+    }
+
+    function openMarkModal(startIdx = 0) {
+      modalOpen = true;
+      modalSlideIdx = startIdx;
+      document.getElementById('mark-modal').classList.remove('hidden');
+      renderMarkModal();
+    }
+
+    function closeMarkModal(shouldSnapshot = false) {
+      if (shouldSnapshot) {
+        const nowLabel = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        let savedCount = 0;
+        state.forEach(paper => {
+          const total = getPaperTotal(paper);
+          if (total === null) return;
+          savedCount++;
+          const entry = {
+            date: nowLabel,
+            week: 'Week 12',
+            subjectId: paper.id,
+            title: paper.title,
+            paper: paper.paper,
+            accent: paper.accent,
+            prev: paper.prev,
+            total,
+            breakdown: formatBreakdown(paper),
+          };
+          const existingIdx = historyLog.findIndex(e => e.week === 'Week 12' && e.subjectId === paper.id);
+          if (existingIdx >= 0) historyLog[existingIdx] = entry;
+          else historyLog.unshift(entry);
+        });
+        saveToStorage();
+        showToast(savedCount ? `Saved ${savedCount} papers to browser storage & history` : 'Saved');
+      }
+      modalOpen = false;
+      document.getElementById('mark-modal').classList.add('hidden');
+      renderAll();
+    }
+
+    function renderMarkModal() {
+      const h = computeOverallHSC();
+      const strip = document.getElementById('modal-subject-strip');
+      const track = document.getElementById('modal-carousel-track');
+
+      strip.innerHTML = HSC_SUBJECT_GROUPS.map((grp, idx) => {
+        const res = h.results[idx];
+        const active = idx === modalSlideIdx;
+        const dotColor = res.status === 'fail' ? 'bg-rose-500' : res.status === 'pass' ? 'bg-emerald-500' : 'bg-slate-300';
+        return `
+          <button type="button" data-slide-jump="${idx}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer transition ${
+            active ? 'bg-slate-900 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900'
+          }">
+            <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
+            <span>${grp.name}</span>
+          </button>
+        `;
+      }).join('');
+
+      track.style.width = `${HSC_SUBJECT_GROUPS.length * 100}%`;
+      track.style.transform = `translateX(-${(modalSlideIdx * 100) / HSC_SUBJECT_GROUPS.length}%)`;
+
+      track.innerHTML = HSC_SUBJECT_GROUPS.map((grp, idx) => {
+        const res = h.results[idx];
+        const papers = grp.paperIds.map(id => state.find(p => p.id === id));
+        const isFourth = grp.key === fourthSubjectKey;
+
+        return `
+          <div class="w-full shrink-0 p-5 sm:p-6 space-y-4 overflow-y-auto" data-modal-slide="${grp.key}" style="width:${100 / HSC_SUBJECT_GROUPS.length}%">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-lg font-extrabold text-slate-900">${grp.name}</h3>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${isFourth ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}">
+                  ${isFourth ? '4th Subject' : 'Main Subject'}
+                </span>
+                ${papers.some(p => p.prevMarks) ? `
+                  <button type="button" data-carry-group="${grp.key}" class="text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-0.5 rounded-lg cursor-pointer transition">
+                    Carry Forward Last Week
+                  </button>
+                ` : ''}
+              </div>
+              <div class="flex items-center gap-2 tabular-nums">
+                <span data-slide-total="${grp.key}" class="text-xs font-bold text-slate-500">${res.total !== null ? `${res.total} / ${res.maxMarks}` : `— / ${res.maxMarks}`}</span>
+                <span data-slide-grade="${grp.key}" class="text-xs font-extrabold px-2.5 py-0.5 rounded-md border ${gradeBadgeClass(res.grade)}">${res.grade}${res.gp !== null ? ` (${res.gp.toFixed(2)})` : ''}</span>
+              </div>
+            </div>
+
+            <div data-slide-fail="${grp.key}" class="${res.failReasons.length ? '' : 'hidden'} rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2 text-xs font-bold text-rose-700">
+              ${res.failReasons.length ? `Component Fail: ${res.failReasons.join(' · ')}` : ''}
+            </div>
+
+            <div class="space-y-3">
+              ${papers.map(paper => {
+                const pTotal = getPaperTotal(paper);
+                return `
+                  <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-2">
+                        <span class="w-1.5 h-5 rounded-full" style="background-color:${paper.accent};"></span>
+                        <span class="text-sm font-extrabold text-slate-900">${paper.title} ${paper.paper}</span>
+                      </div>
+                      <span data-paper-total="${paper.id}" class="text-sm font-extrabold text-slate-900 tabular-nums">${pTotal !== null ? `${pTotal}/100` : '—/100'}</span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      ${paper.parts.map(part => {
+                        const val = paper.marks[part.key];
+                        const belowPass = val !== null && val !== '' && Number(val) < part.pass;
+                        return `
+                          <label class="flex flex-col gap-1">
+                            <span data-part-label="${paper.id}-${part.key}" class="text-[11px] font-bold uppercase tracking-wider ${belowPass ? 'text-rose-600' : 'text-slate-500'}">
+                              ${part.label} (max ${part.max} · pass ${part.pass})
+                            </span>
+                            <input
+                              type="number"
+                              inputmode="numeric"
+                              min="0"
+                              max="${part.max}"
+                              placeholder="0–${part.max}"
+                              value="${val !== null ? val : ''}"
+                              data-modal-sub="${paper.id}"
+                              data-modal-part="${part.key}"
+                              data-modal-max="${part.max}"
+                              data-modal-pass="${part.pass}"
+                              class="w-full rounded-xl border px-3 py-2 text-base font-extrabold tabular-nums focus:outline-none focus:ring-2 ${
+                                belowPass ? 'border-rose-400 bg-rose-50 text-rose-800 focus:ring-rose-200' : 'border-slate-300 bg-white text-slate-900 focus:border-blue-600 focus:ring-blue-100'
+                              }"
+                            />
+                          </label>
+                        `;
+                      }).join('')}
+                      ${paper.hasPractical ? `
+                        <div class="flex flex-col gap-1">
+                          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Practical (fixed)</span>
+                          <div class="w-full rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 px-3 py-2 text-base font-extrabold tabular-nums">${UNIVERSAL_PRACTICAL} / ${PRACTICAL_MAX}</div>
+                        </div>
+                      ` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('modal-step-indicator').textContent = `${modalSlideIdx + 1} / ${HSC_SUBJECT_GROUPS.length}`;
+      document.getElementById('modal-prev-btn').disabled = modalSlideIdx === 0;
+      const isLast = modalSlideIdx === HSC_SUBJECT_GROUPS.length - 1;
+      document.getElementById('modal-next-btn').classList.toggle('hidden', isLast);
+      document.getElementById('modal-done-btn').classList.toggle('hidden', !isLast);
+
+      strip.querySelectorAll('[data-slide-jump]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          modalSlideIdx = Number(btn.dataset.slideJump);
+          renderMarkModal();
+        });
+      });
+
+      track.querySelectorAll('input[data-modal-sub]').forEach(input => {
+        input.addEventListener('input', () => {
+          const paper = state.find(p => p.id === input.dataset.modalSub);
+          const part = input.dataset.modalPart;
+          const max = Number(input.dataset.modalMax);
+          if (input.value === '') paper.marks[part] = null;
+          else {
+            const clamped = Math.min(max, Math.max(0, Number(input.value) || 0));
+            paper.marks[part] = clamped;
+            if (String(clamped) !== input.value) input.value = clamped;
+          }
+          const newTotal = getPaperTotal(paper);
+          if (paper.history.length && newTotal !== null) paper.history[paper.history.length - 1] = newTotal;
+          // Update only totals, grades, status dots & pass/fail banners in place.
+          // Never re-render the active <input> DOM node while typing (prevents reverse digits like 25 -> 52).
+          const passThreshold = Number(input.dataset.modalPass);
+          const belowPass = input.value !== '' && Number(input.value) < passThreshold;
+          const lbl = track.querySelector(`[data-part-label="${input.dataset.modalSub}-${input.dataset.modalPart}"]`);
+          if (lbl) lbl.className = `text-[11px] font-bold uppercase tracking-wider ${belowPass ? 'text-rose-600' : 'text-slate-500'}`;
+          input.className = `w-full rounded-xl border px-3 py-2 text-base font-extrabold tabular-nums focus:outline-none focus:ring-2 ${
+            belowPass ? 'border-rose-400 bg-rose-50 text-rose-800 focus:ring-rose-200' : 'border-slate-300 bg-white text-slate-900 focus:border-blue-600 focus:ring-blue-100'
+          }`;
+
+          const pEl = track.querySelector(`[data-paper-total="${paper.id}"]`);
+          if (pEl) pEl.textContent = newTotal !== null ? `${newTotal}/100` : '—/100';
+
+          const updated = computeOverallHSC();
+          updated.results.forEach((res, i) => {
+            const dot = strip.children[i]?.querySelector('span.w-1\\.5');
+            if (dot) dot.className = `w-1.5 h-1.5 rounded-full ${res.status === 'fail' ? 'bg-rose-500' : res.status === 'pass' ? 'bg-emerald-500' : 'bg-slate-300'}`;
+            const tEl = track.querySelector(`[data-slide-total="${res.key}"]`);
+            if (tEl) tEl.textContent = res.total !== null ? `${res.total} / ${res.maxMarks}` : `— / ${res.maxMarks}`;
+            const gEl = track.querySelector(`[data-slide-grade="${res.key}"]`);
+            if (gEl) {
+              gEl.textContent = `${res.grade}${res.gp !== null ? ` (${res.gp.toFixed(2)})` : ''}`;
+              gEl.className = `text-xs font-extrabold px-2.5 py-0.5 rounded-md border ${gradeBadgeClass(res.grade)}`;
+            }
+            const fEl = track.querySelector(`[data-slide-fail="${res.key}"]`);
+            if (fEl) {
+              fEl.classList.toggle('hidden', res.failReasons.length === 0);
+              fEl.textContent = res.failReasons.length ? `Component Fail: ${res.failReasons.join(' · ')}` : '';
+            }
+          });
+
+          saveToStorage();
+          renderHero();
+        });
+
+        input.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          const slide = input.closest('[data-modal-slide]');
+          const slideInputs = [...(slide?.querySelectorAll('input[data-modal-sub]') || [])];
+          const curIdx = slideInputs.indexOf(input);
+          if (curIdx >= 0 && curIdx < slideInputs.length - 1) {
+            slideInputs[curIdx + 1].focus();
+            slideInputs[curIdx + 1].select?.();
+          } else if (modalSlideIdx < HSC_SUBJECT_GROUPS.length - 1) {
+            modalSlideIdx++;
+            renderMarkModal();
+            setTimeout(() => {
+              const targetSlide = track.children[modalSlideIdx];
+              const target = targetSlide?.querySelector('input[data-modal-sub]');
+              target?.focus();
+              target?.select?.();
+            }, 60);
+          } else {
+            closeMarkModal(true);
+          }
+        });
+      });
+
+      track.querySelectorAll('[data-carry-group]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const grp = HSC_SUBJECT_GROUPS.find(g => g.key === btn.dataset.carryGroup);
+          if (!grp) return;
+          grp.paperIds.forEach(id => {
+            const p = state.find(s => s.id === id);
+            if (p && p.prevMarks) p.marks = { ...p.prevMarks };
+          });
+          saveToStorage();
+          renderHero();
+          renderMarkModal();
+          showToast(`Carried forward last week's marks for ${grp.name}`);
+        });
+      });
+    }
+
+    function renderGrowth() {
+      const panel = document.getElementById('panel-growth');
+      const h = computeOverallHSC();
+      if (!h.assessedPaperCount) {
+        panel.innerHTML = `<div class="pm-card rounded-2xl p-10 text-center"><h3 class="text-base font-extrabold text-slate-900">No growth data yet</h3><p class="text-sm text-slate-500 mt-1">Click <strong>Load Sample Marks</strong> above to preview your Growth analytics.</p></div>`;
+        return;
+      }
+
+      const paperMetrics = state
+        .map(p => {
+          const total = getPaperTotal(p);
+          if (total === null) return null;
+          const start = p.history.length ? p.history[0] : total;
+          const weekDelta = p.prev !== null ? total - p.prev : null;
+          const sixWeekGain = total - start;
+          return { ...p, total, start, weekDelta, sixWeekGain };
+        })
+        .filter(Boolean);
+
+      const totalNow = paperMetrics.reduce((s, p) => s + p.total, 0);
+      const totalStart = paperMetrics.reduce((s, p) => s + p.start, 0);
+      const netGain = totalNow - totalStart;
+      const weeksCount = Math.max(1, ...paperMetrics.map(p => p.history.length - 1));
+      const avgWeekly = (netGain / weeksCount).toFixed(1);
+
+      const upCount = paperMetrics.filter(p => p.weekDelta !== null && p.weekDelta > 0).length;
+      const downCount = paperMetrics.filter(p => p.weekDelta !== null && p.weekDelta < 0).length;
+      const flatCount = paperMetrics.length - upCount - downCount;
+
+      const bySixWeek = [...paperMetrics].sort((a, b) => b.sixWeekGain - a.sixWeekGain);
+      const topClimber = bySixWeek[0];
+
+      // Closest-to-A+ quick wins (official 200-mark & 100-mark thresholds)
+      const nearAPlus = h.results
+        .filter(r => r.status === 'pass' && r.total !== null)
+        .map(r => {
+          const target = r.maxMarks === 100 ? 80 : 160;
+          return { ...r, target, gap: target - r.total };
+        })
+        .filter(r => r.gap > 0 && r.gap <= 24)
+        .sort((a, b) => a.gap - b.gap)
+        .slice(0, 4);
+
+      const sortedPapers = [...paperMetrics].sort((a, b) => {
+        if (growthSort === 'weekly') return (b.weekDelta ?? -999) - (a.weekDelta ?? -999);
+        if (growthSort === 'lowest') return a.total - b.total;
+        return b.sixWeekGain - a.sixWeekGain;
+      });
+      const maxAbsGain = Math.max(1, ...paperMetrics.map(p => Math.abs(p.sixWeekGain)));
+      const c = getComponentStats();
+
+      const formatDelta = (d) => {
+        if (d === null) return '<span class="text-xs font-bold text-slate-400">—</span>';
+        if (d > 0) return `<span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold tabular-nums">+${d}</span>`;
+        if (d < 0) return `<span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold tabular-nums">${d}</span>`;
+        return '<span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 text-xs font-bold tabular-nums">0</span>';
+      };
+
+      const weakestComp = [
+        c.mcq !== null ? { name: 'MCQ', pct: c.mcq } : null,
+        c.cq !== null ? { name: 'CQ / Written', pct: c.cq } : null,
+      ].filter(Boolean).sort((a, b) => a.pct - b.pct)[0];
+
+      panel.innerHTML = `
+        <!-- Where to Focus Callout (Actionable Study Target) -->
+        ${(weakestComp || nearAPlus.length) ? `
+          <div class="rounded-2xl bg-slate-900 text-white px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm shadow-sm">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300 border border-amber-300/30 text-[11px] font-bold uppercase tracking-wider">Focus Now</span>
+              <span>
+                ${nearAPlus.length ? `Highest-ROI win: <strong>${nearAPlus[0].name}</strong> (+${nearAPlus[0].gap} marks for A+)` : ''}
+                ${nearAPlus.length && weakestComp ? ' · ' : ''}
+                ${weakestComp ? `Lowest component: <strong>${weakestComp.name} (${weakestComp.pct}%)</strong>` : ''}
+              </span>
+            </div>
+            <span class="text-[11px] text-slate-400 font-semibold whitespace-nowrap">Auto-updated from your marks</span>
+          </div>
+        ` : ''}
+
+        <!-- KPI Momentum Row -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="pm-card rounded-2xl p-4 sm:p-5">
+            <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">6-Week Net Gain</p>
+            <p class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1.5 tabular-nums ${netGain > 0 ? 'text-emerald-700' : netGain < 0 ? 'text-rose-700' : 'text-slate-700'}">
+              ${netGain > 0 ? '+' : ''}${netGain}<span class="text-xs font-semibold text-slate-400 ml-1">marks</span>
+            </p>
+            <p class="text-xs text-slate-500 mt-1 tabular-nums">${totalStart.toLocaleString()} → ${totalNow.toLocaleString()}</p>
+          </div>
+          <div class="pm-card rounded-2xl p-4 sm:p-5">
+            <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Weekly Velocity</p>
+            <p class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 mt-1.5 tabular-nums">
+              ${Number(avgWeekly) > 0 ? '+' : ''}${avgWeekly}<span class="text-xs font-semibold text-slate-400 ml-1">/ wk</span>
+            </p>
+            <p class="text-xs text-slate-500 mt-1">Average total gain</p>
+          </div>
+          <div class="pm-card rounded-2xl p-4 sm:p-5">
+            <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Strongest Climber</p>
+            <p class="text-base font-extrabold text-slate-900 mt-1.5 leading-snug">${topClimber ? `${topClimber.title} ${topClimber.paper}` : '—'}</p>
+            <p class="text-xs font-bold text-emerald-700 mt-1 tabular-nums">${topClimber ? `${topClimber.sixWeekGain >= 0 ? '+' : ''}${topClimber.sixWeekGain} marks in 6 wks` : '—'}</p>
+          </div>
+          <div class="pm-card rounded-2xl p-4 sm:p-5">
+            <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Weekly Movement</p>
+            <div class="flex items-baseline gap-3 mt-1.5 tabular-nums">
+              <span class="text-xl font-extrabold text-emerald-700">${upCount}<span class="text-[11px] font-semibold text-slate-500 ml-0.5">up</span></span>
+              <span class="text-xl font-extrabold text-rose-700">${downCount}<span class="text-[11px] font-semibold text-slate-500 ml-0.5">dn</span></span>
+              <span class="text-xl font-extrabold text-slate-500">${flatCount}<span class="text-[11px] font-semibold text-slate-400 ml-0.5">flat</span></span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">Across ${paperMetrics.length} assessed papers</p>
+          </div>
+        </div>
+
+        <!-- Component Strength + Quick Wins -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+          <div class="pm-card rounded-2xl p-5 space-y-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900">Component Strength vs A+ (80%)</h3>
+                <p class="text-xs text-slate-500">${weakestComp ? `Biggest room to gain: ${weakestComp.name} (${weakestComp.pct}%)` : 'Enter marks to compare parts'}</p>
+              </div>
+            </div>
+            <div class="space-y-3 text-xs tabular-nums">
+              <div>
+                <div class="flex justify-between font-bold mb-1"><span class="text-slate-700">MCQ Accuracy</span><span class="${(c.mcq ?? 0) >= 80 ? 'text-emerald-700' : 'text-blue-700'}">${c.mcq !== null ? `${c.mcq}%` : '—'}</span></div>
+                <div class="relative h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                  <div class="h-full rounded-full bg-blue-600 transition-all duration-300" style="width:${c.mcq ?? 0}%"></div>
+                  <span class="absolute top-0 bottom-0 left-[80%] w-0.5 bg-slate-900/40" title="80% A+ line"></span>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between font-bold mb-1"><span class="text-slate-700">CQ / Written Accuracy</span><span class="${(c.cq ?? 0) >= 80 ? 'text-emerald-700' : 'text-violet-700'}">${c.cq !== null ? `${c.cq}%` : '—'}</span></div>
+                <div class="relative h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                  <div class="h-full rounded-full bg-violet-600 transition-all duration-300" style="width:${c.cq ?? 0}%"></div>
+                  <span class="absolute top-0 bottom-0 left-[80%] w-0.5 bg-slate-900/40" title="80% A+ line"></span>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between font-bold mb-1"><span class="text-slate-700">Practical (Universal)</span><span class="text-emerald-700">80% (20/25)</span></div>
+                <div class="relative h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                  <div class="h-full rounded-full bg-emerald-500" style="width:80%"></div>
+                  <span class="absolute top-0 bottom-0 left-[80%] w-0.5 bg-slate-900/40" title="80% A+ line"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pm-card rounded-2xl p-5 flex flex-col justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Closest to A+ (Quick Wins)</h3>
+              <p class="text-xs text-slate-500">Subjects nearest the 80% A+ mark threshold</p>
+            </div>
+            ${nearAPlus.length ? `
+              <div class="space-y-2">
+                ${nearAPlus.map(r => `
+                  <div class="flex items-center justify-between gap-3 rounded-xl bg-slate-50 border border-slate-200/70 px-3.5 py-2.5 tabular-nums">
+                    <div>
+                      <p class="text-xs sm:text-sm font-bold text-slate-900">${r.name} <span class="text-[11px] font-semibold text-slate-400">(${r.grade})</span></p>
+                      <p class="text-[11px] text-slate-500">${r.total} / ${r.maxMarks}</p>
+                    </div>
+                    <span class="text-xs font-extrabold text-amber-800 bg-amber-100/90 border border-amber-200 px-2.5 py-1 rounded-lg">+${r.gap} to A+</span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `
+              <div class="rounded-xl bg-emerald-50 border border-emerald-200/80 px-4 py-5 text-center">
+                <p class="text-sm font-extrabold text-emerald-800">No subjects just shy of A+</p>
+                <p class="text-xs text-emerald-700 mt-0.5">Either already at A+ or need more than 24 marks to reach it.</p>
+              </div>
+            `}
+          </div>
+        </div>
+
+        <!-- Subject-Wise Paper Growth Leaderboard -->
+        <div class="pm-card rounded-2xl overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Paper-Wise Growth Ranking</h3>
+              <p class="text-xs text-slate-500">Cumulative change from Week 7 to now, plus this week's shift</p>
+            </div>
+            <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200 self-start sm:self-auto">
+              ${[
+                { id: 'sixWeek', label: '6-Week Gain' },
+                { id: 'weekly', label: 'This Week' },
+                { id: 'lowest', label: 'Lowest First' },
+              ].map(opt => `
+                <button type="button" data-growth-sort="${opt.id}" class="px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition ${
+                  growthSort === opt.id ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }">${opt.label}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="divide-y divide-slate-100">
+            ${sortedPapers.map(item => {
+              const barPct = item.sixWeekGain === 0 ? 4 : Math.max(8, Math.round((Math.abs(item.sixWeekGain) / maxAbsGain) * 100));
+              const isPos = item.sixWeekGain > 0;
+              const isNeg = item.sixWeekGain < 0;
+              return `
+                <div class="px-5 py-3.5 flex flex-col md:flex-row md:items-center gap-3">
+                  <div class="md:w-[34%] flex items-start gap-3">
+                    <span class="w-1.5 h-9 rounded-full shrink-0 mt-0.5" style="background-color:${item.accent};"></span>
+                    <div>
+                      <p class="text-sm font-bold text-slate-900">${item.title} ${item.paper ? `<span class="text-xs font-semibold" style="color:${item.accent};">${item.paper}</span>` : ''}</p>
+                      <p class="text-xs text-slate-500 tabular-nums">Start: ${item.start} → Now: <strong class="text-slate-900">${item.total}/100</strong></p>
+                    </div>
+                  </div>
+                  <div class="flex-1">
+                    <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                      <div class="h-full rounded-full transition-all duration-300" style="width:${barPct}%; background-color:${isPos ? item.accent : isNeg ? '#e11d48' : '#cbd5e1'};"></div>
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between md:justify-end gap-5 md:w-[24%] shrink-0 tabular-nums">
+                    <div class="text-left md:text-right">
+                      <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">6-Week</span>
+                      <span class="text-sm font-extrabold ${isPos ? 'text-emerald-700' : isNeg ? 'text-rose-700' : 'text-slate-500'}">${isPos ? '+' : ''}${item.sixWeekGain} pts</span>
+                    </div>
+                    <div class="text-right min-w-[58px]">
+                      <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Week</span>
+                      ${formatDelta(item.weekDelta)}
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      panel.querySelectorAll('[data-growth-sort]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          growthSort = btn.dataset.growthSort;
+          renderGrowth();
+        });
+      });
+    }
+
+    function getPartSeries(paper, partKey) {
+      const part = paper.parts.find(p => p.key === partKey);
+      if (!part || !paper.history.length) return [];
+      const curVal = paper.marks[partKey] !== null && paper.marks[partKey] !== undefined ? Number(paper.marks[partKey]) : null;
+      const max = part.max;
+      // Derive a smooth 6-point series from total history scaled to this component's max
+      const ratio = curVal !== null ? curVal / Math.max(1, paper.history[paper.history.length - 1] - (paper.hasPractical ? UNIVERSAL_PRACTICAL : 0)) : (partKey === 'mcq' ? 0.34 : 0.66);
+      return paper.history.map((tot, idx) => {
+        if (idx === paper.history.length - 1 && curVal !== null) return curVal;
+        const examPart = Math.max(0, tot - (paper.hasPractical ? UNIVERSAL_PRACTICAL : 0));
+        return Math.min(max, Math.max(0, Math.round(examPart * ratio)));
+      });
+    }
+
+    function buildMiniChartSVG(values, maxVal, color, labels) {
+      const w = 520, h = 135, padL = 38, padR = 20, padT = 18, padB = 26;
+      const minV = 0;
+      const range = Math.max(1, maxVal - minV);
+      const pts = values.map((v, i) => ({
+        x: padL + (i / Math.max(1, values.length - 1)) * (w - padL - padR),
+        y: padT + (1 - (v - minV) / range) * (h - padT - padB),
+        v,
+        lbl: labels[i] || `P${i + 1}`,
+      }));
+      const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+      const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${h - padB} L ${pts[0].x.toFixed(1)} ${h - padB} Z`;
+      const gradId = `cd-grad-${color.replace('#', '')}-${maxVal}`;
+      const ticks = [0, Math.round(maxVal / 2), maxVal];
+      return `
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-[135px] block">
+          <defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity="0.18"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+          ${ticks.map(t => {
+            const ty = padT + (1 - (t - minV) / range) * (h - padT - padB);
+            return `<line x1="${padL}" y1="${ty.toFixed(1)}" x2="${w - padR}" y2="${ty.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3" /><text x="${padL - 8}" y="${(ty + 4).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="10" font-weight="600">${t}</text>`;
+          }).join('')}
+          <path d="${areaPath}" fill="url(#${gradId})" />
+          <path d="${linePath}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          ${pts.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.8" fill="${color}" stroke="#fff" stroke-width="1.8" /><text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" text-anchor="middle" fill="#0f172a" font-size="10.5" font-weight="700">${p.v}</text><text x="${p.x.toFixed(1)}" y="${h - 7}" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">${p.lbl}</text>`).join('')}
+        </svg>
+      `;
+    }
+
+    function openChartDetailModal(paperId) {
+      const paper = state.find(p => p.id === paperId);
+      if (!paper) return;
+      const modal = document.getElementById('chart-detail-modal');
+      const title = document.getElementById('chart-detail-title');
+      const body = document.getElementById('chart-detail-body');
+      const labels = ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      title.textContent = `${paper.title}${paper.paper ? ` ${paper.paper}` : ''} — Total, MCQ & CQ`;
+
+      const mcqPart = paper.parts.find(p => p.key === 'mcq');
+      const cqPart = paper.parts.find(p => p.key === 'cq');
+      const mcqSeries = mcqPart ? getPartSeries(paper, 'mcq') : [];
+      const cqSeries = cqPart ? getPartSeries(paper, 'cq') : [];
+
+      body.innerHTML = `
+        <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="text-slate-900">Overall ${paper.title}${paper.paper ? ` ${paper.paper}` : ''}</span>
+            <span class="tabular-nums" style="color:${paper.accent};">${getPaperTotal(paper) ?? '—'} / 100</span>
+          </div>
+          ${buildMiniChartSVG(paper.history, 100, paper.accent, labels)}
+        </div>
+        ${mcqPart ? `
+          <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+            <div class="flex items-center justify-between text-xs font-bold">
+              <span class="text-slate-900">MCQ Trend</span>
+              <span class="text-blue-700 tabular-nums">${paper.marks.mcq ?? '—'} / ${mcqPart.max}</span>
+            </div>
+            ${buildMiniChartSVG(mcqSeries, mcqPart.max, '#2563eb', labels)}
+          </div>
+        ` : ''}
+        ${cqPart ? `
+          <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+            <div class="flex items-center justify-between text-xs font-bold">
+              <span class="text-slate-900">CQ Trend</span>
+              <span class="text-violet-700 tabular-nums">${paper.marks.cq ?? '—'} / ${cqPart.max}</span>
+            </div>
+            ${buildMiniChartSVG(cqSeries, cqPart.max, '#7c3aed', labels)}
+          </div>
+        ` : ''}
+      `;
+      modal.classList.remove('hidden');
+    }
+
+    function renderCharts() {
+      const panel = document.getElementById('panel-charts');
+      const withHistory = state.filter(p => p.history.length > 1);
+      if (!withHistory.length) {
+        panel.innerHTML = `<div class="pm-card rounded-2xl p-10 text-center"><h3 class="text-base font-extrabold text-slate-900">No progress charts yet</h3><p class="text-sm text-slate-500 mt-1">Click <strong>Load Sample Marks</strong> above to preview the trend graphs.</p></div>`;
+        return;
+      }
+
+      const mcqPapers = withHistory.filter(p => p.parts.some(pt => pt.key === 'mcq'));
+      const cqPapers = withHistory.filter(p => p.parts.some(pt => pt.key === 'cq'));
+      const maxOverall = overallChartMode === 'mcq'
+        ? mcqPapers.reduce((s, p) => s + p.parts.find(pt => pt.key === 'mcq').max, 0)
+        : overallChartMode === 'cq'
+        ? cqPapers.reduce((s, p) => s + p.parts.find(pt => pt.key === 'cq').max, 0)
+        : 1300;
+
+      const totals = WEEKS.map((_, i) => {
+        if (overallChartMode === 'mcq') return mcqPapers.reduce((s, p) => s + (getPartSeries(p, 'mcq')[i] || 0), 0);
+        if (overallChartMode === 'cq') return cqPapers.reduce((s, p) => s + (getPartSeries(p, 'cq')[i] || 0), 0);
+        return withHistory.reduce((s, p) => s + (p.history[i] || 0), 0);
+      });
+
+      const strokeColor = overallChartMode === 'mcq' ? '#2563eb' : overallChartMode === 'cq' ? '#7c3aed' : '#1d4ed8';
+      const modeTitle = overallChartMode === 'mcq' ? 'Overall MCQ Trajectory' : overallChartMode === 'cq' ? 'Overall CQ Trajectory' : 'Overall Potential Marks Trajectory';
+      const modeSub = overallChartMode === 'mcq' ? `Across all ${mcqPapers.length} papers with MCQ (max ${maxOverall})` : overallChartMode === 'cq' ? `Across all ${cqPapers.length} papers with CQ (max ${maxOverall})` : 'Out of 1,300 · includes universal 20/25 practical';
+
+      const w = 780, h = 190, padL = 48, padR = 24, padT = 22, padB = 34;
+      const minV = Math.max(0, Math.floor((Math.min(...totals) - Math.max(15, maxOverall * 0.04)) / 10) * 10);
+      const maxV = Math.min(maxOverall, Math.ceil((Math.max(...totals) + Math.max(15, maxOverall * 0.04)) / 10) * 10);
+      const range = Math.max(20, maxV - minV);
+      const pts = totals.map((val, i) => ({ x: padL + (i / (totals.length - 1)) * (w - padL - padR), y: padT + (1 - (val - minV) / range) * (h - padT - padB), val, week: WEEKS[i] }));
+      const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+      const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${h - padB} L ${pts[0].x.toFixed(1)} ${h - padB} Z`;
+      const filtered = chartGroup === 'All' ? state : state.filter(p => p.group === chartGroup);
+
+      panel.innerHTML = `
+        <div class="pm-card rounded-2xl p-5 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div><h3 class="text-base font-extrabold text-slate-900">${modeTitle}</h3><p class="text-xs text-slate-500">${modeSub}</p></div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200">
+                ${[
+                  { id: 'overall', label: 'Overall' },
+                  { id: 'cq', label: 'CQ' },
+                  { id: 'mcq', label: 'MCQ' },
+                ].map(m => `
+                  <button type="button" data-overall-mode="${m.id}" class="px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition ${
+                    overallChartMode === m.id ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  }">${m.label}</button>
+                `).join('')}
+              </div>
+              <span class="text-xs font-bold text-blue-700 bg-blue-50 px-3 py-1 rounded-full tabular-nums">${totals[totals.length - 1].toLocaleString()} / ${maxOverall.toLocaleString()}</span>
+            </div>
+          </div>
+          <div class="w-full overflow-x-auto">
+            <svg viewBox="0 0 ${w} ${h}" class="w-full min-w-[500px] h-[190px] block">
+              <defs><linearGradient id="exp-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.18"/><stop offset="100%" stop-color="${strokeColor}" stop-opacity="0"/></linearGradient></defs>
+              <path d="${areaPath}" fill="url(#exp-area)" />
+              <path d="${linePath}" fill="none" stroke="${strokeColor}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+              ${pts.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="${strokeColor}" stroke="#fff" stroke-width="2" /><text x="${p.x.toFixed(1)}" y="${(p.y - 10).toFixed(1)}" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="700">${p.val}</text><text x="${p.x.toFixed(1)}" y="${h - 10}" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600">${p.week}</text>`).join('')}
+            </svg>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          ${filtered.map(paper => {
+            const total = getPaperTotal(paper);
+            const hasSplit = paper.parts.some(pt => pt.key === 'mcq') && paper.parts.some(pt => pt.key === 'cq');
+            const sw = 220, sh = 64;
+            const sPts = paper.history.map((v, i) => ({ x: 10 + (i / Math.max(1, paper.history.length - 1)) * (sw - 20), y: 10 + (1 - (Math.min(100, Math.max(50, v)) - 50) / 50) * (sh - 20) }));
+            const sLine = sPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+            return `
+              <div class="pm-card rounded-2xl p-4 space-y-2">
+                <div class="flex justify-between">
+                  <div>
+                    <p class="text-sm font-bold text-slate-900">${paper.title}</p>
+                    <p class="text-[11px] font-semibold" style="color:${paper.accent};">${paper.paper || 'Full Paper'}</p>
+                  </div>
+                  <span class="text-xl font-extrabold tabular-nums">${total ?? '—'}<span class="text-xs text-slate-400">/100</span></span>
+                </div>
+                <svg viewBox="0 0 ${sw} ${sh}" class="w-full h-[64px]"><path d="${sLine}" fill="none" stroke="${paper.accent}" stroke-width="2.2" stroke-linecap="round" /></svg>
+                <div class="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                  <p class="text-[11px] text-slate-500 tabular-nums">${formatBreakdown(paper) || 'No marks'}</p>
+                  ${hasSplit ? `<button type="button" data-open-chart-detail="${paper.id}" class="text-[11px] font-bold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-0.5 rounded-lg cursor-pointer whitespace-nowrap transition">Details</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      panel.querySelectorAll('[data-overall-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          overallChartMode = btn.dataset.overallMode;
+          renderCharts();
+        });
+      });
+
+      panel.querySelectorAll('[data-open-chart-detail]').forEach(btn => {
+        btn.addEventListener('click', () => openChartDetailModal(btn.dataset.openChartDetail));
+      });
+    }
+
+    function renderHistory() {
+      const panel = document.getElementById('panel-history');
+      const liveEntries = state.filter(p => getPaperTotal(p) !== null).map(p => ({
+        date: 'Latest',
+        week: 'Week 12',
+        title: p.title,
+        paper: p.paper,
+        accent: p.accent,
+        prev: p.prev,
+        total: getPaperTotal(p),
+        breakdown: formatBreakdown(p),
+      }));
+      const entries = historyLog.length ? historyLog : liveEntries;
+      panel.innerHTML = `
+        <div class="pm-card rounded-2xl overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div><h3 class="text-sm font-extrabold text-slate-900">Assessment History Log</h3><p class="text-xs text-slate-500">Auto-saved snapshots with exact MCQ, CQ / Written &amp; universal 20/25 Practical</p></div>
+            <span class="text-xs font-bold text-slate-500 tabular-nums">${entries.length} ${entries.length === 1 ? 'record' : 'records'}</span>
+          </div>
+          ${entries.length ? `<div class="divide-y divide-slate-100">${entries.map(e => `<div class="px-5 py-3.5 flex items-center justify-between gap-2"><div class="flex items-center gap-3"><span class="w-1.5 h-8 rounded-full" style="background:${e.accent};"></span><div><p class="text-sm font-bold text-slate-900">${e.title} <span class="text-xs" style="color:${e.accent};">${e.paper}</span></p><p class="text-xs text-slate-500 tabular-nums">${e.week} · ${e.date} · ${e.breakdown}</p></div></div><span class="text-lg font-extrabold tabular-nums">${e.total}<span class="text-xs text-slate-400">/100</span></span></div>`).join('')}</div>` : `<div class="p-10 text-center text-sm text-slate-500">No assessment history yet.</div>`}
+        </div>
+      `;
+    }
+
+    function switchTab(name) {
+      activeTab = name;
+      document.querySelectorAll('.pm-tab').forEach(btn => {
+        const active = btn.dataset.tab === name;
+        btn.className = `pm-tab inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm cursor-pointer whitespace-nowrap transition ${active ? 'bg-slate-900 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900 font-semibold'}`;
+      });
+      ['assessment', 'growth', 'charts', 'history'].forEach(key => {
+        document.getElementById(`panel-${key}`).classList.toggle('hidden', key !== name);
+      });
+      renderAll();
+    }
+
+    function renderAll() {
+      renderHero();
+      if (activeTab === 'assessment') renderAssessment();
+      if (activeTab === 'growth') renderGrowth();
+      if (activeTab === 'charts') renderCharts();
+      if (activeTab === 'history') renderHistory();
+    }
+
+    document.querySelectorAll('.pm-tab').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    document.getElementById('fourth-subject-select').addEventListener('change', (e) => { fourthSubjectKey = e.target.value; saveToStorage(); renderAll(); });
+    document.getElementById('toggle-details-btn').addEventListener('click', () => { showDetails = !showDetails; renderHero(); });
+    document.getElementById('close-modal-btn').addEventListener('click', () => closeMarkModal(false));
+    document.getElementById('modal-done-btn').addEventListener('click', () => closeMarkModal(true));
+    document.getElementById('modal-prev-btn').addEventListener('click', () => { if (modalSlideIdx > 0) { modalSlideIdx--; renderMarkModal(); } });
+    document.getElementById('modal-next-btn').addEventListener('click', () => { if (modalSlideIdx < HSC_SUBJECT_GROUPS.length - 1) { modalSlideIdx++; renderMarkModal(); } });
+    document.getElementById('mark-modal').addEventListener('click', (e) => { if (e.target.id === 'mark-modal') closeMarkModal(false); });
+    document.getElementById('close-chart-detail-btn').addEventListener('click', () => document.getElementById('chart-detail-modal').classList.add('hidden'));
+    document.getElementById('chart-detail-modal').addEventListener('click', (e) => { if (e.target.id === 'chart-detail-modal') document.getElementById('chart-detail-modal').classList.add('hidden'); });
+
+    document.getElementById('toggle-sat-btn').addEventListener('click', (e) => {
+      isSaturday = !isSaturday;
+      e.target.textContent = `Simulate Saturday: ${isSaturday ? 'ON' : 'OFF'}`;
+      e.target.className = `px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${isSaturday ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`;
+      renderAll();
+    });
+
+    document.getElementById('load-sample-btn').addEventListener('click', () => {
+      state = SUBJECT_DEFS.map(def => {
+        const s = SAMPLE_DATA[def.id];
+        const prevMarks = Object.fromEntries(Object.entries(s.marks).map(([k, v]) => [k, Math.max(0, v - 1)]));
+        return { ...def, prev: s.prev, prevMarks, marks: { ...s.marks }, history: [...s.history] };
+      });
+      saveToStorage();
+      renderAll();
+    });
+
+    document.getElementById('load-fail-btn').addEventListener('click', () => {
+      state = SUBJECT_DEFS.map(def => {
+        const s = SAMPLE_DATA[def.id];
+        const marks = { ...s.marks };
+        const prevMarks = Object.fromEntries(Object.entries(s.marks).map(([k, v]) => [k, Math.max(0, v - 1)]));
+        // Force a classic HSC component fail in Physics 1st+2nd MCQ (combined 14/50 < 17)
+        if (def.id === 'physics-1st') { marks.mcq = 7; marks.cq = 46; }
+        if (def.id === 'physics-2nd') { marks.mcq = 7; marks.cq = 44; }
+        return { ...def, prev: s.prev, prevMarks, marks, history: [...s.history] };
+      });
+      saveToStorage();
+      renderAll();
+    });
+
+    document.getElementById('clear-all-btn').addEventListener('click', () => {
+      state = SUBJECT_DEFS.map(def => ({ ...def, prev: null, prevMarks: null, marks: Object.fromEntries(def.parts.map(p => [p.key, null])), history: [] }));
+      historyLog = [];
+      saveToStorage();
+      renderAll();
+    });
+
+    loadFromStorage();
+    document.getElementById('fourth-subject-select').value = fourthSubjectKey;
+    renderAll();
+  </script>
+</body>
+</html>

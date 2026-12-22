@@ -3,20 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from 'react';
+import { type Dispatch, type SetStateAction, useEffect, useState } from 'react';
 import { AuthGate } from './components/AuthGate';
 import { BottomNav } from './components/BottomNav';
+import { DemoSandboxBar } from './components/DemoSandboxBar';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { RequireUserIdGate } from './components/RequireUserIdGate';
 import { StudentSearchModal } from './components/StudentSearchModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { type DemoPresetId, createDemoWorkspace } from './data/demoWorkspace';
 import { ExamsPage } from './pages/ExamsPage';
 import { HomePage } from './pages/HomePage';
 import { PotentialMarkPage } from './pages/PotentialMarkPage';
 import { RevisionPage } from './pages/RevisionPage';
 import { SubjectsPage } from './pages/SubjectsPage';
-import type { ExamsViewMode, PageId } from './types/studyWorld';
+import type { ExamsViewMode, PageId, StudentWorkspaceData } from './types/studyWorld';
 import { extractProfileIdFromSearch } from './utils/publicProfile';
 
 function StudyWorldShell() {
@@ -26,6 +28,11 @@ function StudyWorldShell() {
   const [examsNavToken, setExamsNavToken] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [linkedProfileId, setLinkedProfileId] = useState<string | null>(null);
+  const [demoMode, setDemoMode] = useState(false);
+  const [demoPreset, setDemoPreset] = useState<DemoPresetId>('golden-a-plus');
+  const [demoWorkspace, setDemoWorkspace] = useState<StudentWorkspaceData>(() =>
+    createDemoWorkspace('golden-a-plus')
+  );
 
   useEffect(() => {
     const profileId = extractProfileIdFromSearch(window.location.search);
@@ -34,6 +41,25 @@ function StudyWorldShell() {
       setSearchOpen(true);
     }
   }, []);
+
+  const handleOpenDemo = () => {
+    setDemoPreset('golden-a-plus');
+    setDemoWorkspace(createDemoWorkspace('golden-a-plus'));
+    setActivePage('potential-mark');
+    setDemoMode(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectDemoPreset = (preset: DemoPresetId) => {
+    setDemoPreset(preset);
+    setDemoWorkspace(createDemoWorkspace(preset));
+  };
+
+  const handleExitDemo = () => {
+    setDemoMode(false);
+    setActivePage('home');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleOpenSearch = () => {
     setLinkedProfileId(null);
@@ -87,10 +113,10 @@ function StudyWorldShell() {
     );
   }
 
-  if (!user) {
+  if (!user && !demoMode) {
     return (
       <>
-        <AuthGate onOpenSearch={handleOpenSearch} />
+        <AuthGate onOpenSearch={handleOpenSearch} onOpenDemo={handleOpenDemo} />
         <StudentSearchModal
           isOpen={searchOpen}
           initialProfileId={linkedProfileId}
@@ -105,7 +131,17 @@ function StudyWorldShell() {
     );
   }
 
-  if (workspaceLoading || !workspace) {
+  const isDemoActive = !user && demoMode;
+  const activeWorkspace = isDemoActive ? demoWorkspace : workspace;
+  const updateDemoWorkspace: Dispatch<SetStateAction<StudentWorkspaceData | null>> = (action) => {
+    setDemoWorkspace((prev) => {
+      const next = typeof action === 'function' ? action(prev) : action;
+      return next ?? prev;
+    });
+  };
+  const updateActiveWorkspace = isDemoActive ? updateDemoWorkspace : setWorkspace;
+
+  if (!isDemoActive && (workspaceLoading || !workspace)) {
     return (
       <div className="min-h-screen bg-m3-bg flex items-center justify-center p-6">
         <div className="bg-m3-surface rounded-command border border-m3-outline shadow-surface px-8 py-6 flex flex-col items-center gap-3 text-center">
@@ -120,11 +156,13 @@ function StudyWorldShell() {
     );
   }
 
-  if (!workspace.handle) {
+  if (!activeWorkspace) return null;
+
+  if (!isDemoActive && !activeWorkspace.handle) {
     return (
       <RequireUserIdGate
-        workspace={workspace}
-        googlePhotoURL={user.photoURL}
+        workspace={activeWorkspace}
+        googlePhotoURL={user?.photoURL ?? null}
         onComplete={(updated) => setWorkspace(updated)}
         onSignOut={() => {
           void signOutUser();
@@ -140,28 +178,42 @@ function StudyWorldShell() {
         onNavigate={handleNavigate}
         onOpenSearch={handleOpenSearch}
         onOpenMyProfile={handleOpenMyProfile}
+        isDemoMode={isDemoActive}
+        onExitDemo={handleExitDemo}
       />
 
-      <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-24 md:pb-8 flex-1 flex flex-col">
+      <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-24 md:pb-8 flex-1 flex flex-col gap-4">
+        {isDemoActive && (
+          <DemoSandboxBar
+            activePreset={demoPreset}
+            onSelectPreset={handleSelectDemoPreset}
+            onResetCurrent={() => setDemoWorkspace(createDemoWorkspace(demoPreset))}
+          />
+        )}
+
         {activePage === 'home' && (
-          <HomePage workspace={workspace} onOpenExamView={handleOpenExamView} />
+          <HomePage workspace={activeWorkspace} onOpenExamView={handleOpenExamView} />
         )}
         {activePage === 'subjects' && (
-          <SubjectsPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
+          <SubjectsPage workspace={activeWorkspace} onUpdateWorkspace={updateActiveWorkspace} />
         )}
         {activePage === 'potential-mark' && (
-          <PotentialMarkPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
+          <PotentialMarkPage
+            workspace={activeWorkspace}
+            onUpdateWorkspace={updateActiveWorkspace}
+            isDemoMode={isDemoActive}
+          />
         )}
         {activePage === 'exams' && (
           <ExamsPage
-            workspace={workspace}
-            onUpdateWorkspace={setWorkspace}
+            workspace={activeWorkspace}
+            onUpdateWorkspace={updateActiveWorkspace}
             initialView={initialExamsView}
             navToken={examsNavToken}
           />
         )}
         {activePage === 'revision' && (
-          <RevisionPage workspace={workspace} onUpdateWorkspace={setWorkspace} />
+          <RevisionPage workspace={activeWorkspace} onUpdateWorkspace={updateActiveWorkspace} />
         )}
       </div>
 
@@ -170,12 +222,21 @@ function StudyWorldShell() {
       <StudentSearchModal
         isOpen={searchOpen}
         initialProfileId={linkedProfileId}
-        currentUserId={workspace.userId}
-        workspace={workspace}
-        googlePhotoURL={user.photoURL}
-        isSignedIn={true}
+        currentUserId={isDemoActive ? null : activeWorkspace.userId}
+        workspace={isDemoActive ? undefined : activeWorkspace}
+        googlePhotoURL={isDemoActive ? null : user?.photoURL ?? null}
+        isSignedIn={!isDemoActive}
         onClose={handleCloseSearch}
-        onUpdateWorkspace={setWorkspace}
+        onUpdateWorkspace={isDemoActive ? undefined : setWorkspace}
+        onRequestSignIn={
+          isDemoActive
+            ? () => {
+                setSearchOpen(false);
+                setDemoMode(false);
+                void signInWithGoogle();
+              }
+            : undefined
+        }
       />
     </div>
   );

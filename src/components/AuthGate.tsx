@@ -3,7 +3,13 @@ import { useAuth } from '../context/AuthContext';
 import { UNIVERSAL_ACADEMIC_DATA } from '../data/universalData';
 import { computeRemainingDays, formatFullAdmissionDate } from '../utils/calculations';
 
-export function AuthGate({ onOpenSearch }: { onOpenSearch: () => void }) {
+export function AuthGate({
+  onOpenSearch,
+  onOpenDemo,
+}: {
+  onOpenSearch: () => void;
+  onOpenDemo: () => void;
+}) {
   const { signInWithGoogle, signInWithGoogleRedirect, authError, authErrorDetails } = useAuth();
   const [signingIn, setSigningIn] = useState(false);
 
@@ -90,11 +96,11 @@ export function AuthGate({ onOpenSearch }: { onOpenSearch: () => void }) {
                 Sign in to your workspace
               </h3>
               <p className="text-xs sm:text-sm text-m3-onSurfaceVariant leading-relaxed">
-                Sign in with your Google account to start from a clean personal dashboard or resume your saved progress across devices.
+                Sign in with your Google account to save progress across devices, search student profiles, or explore the unlocked Demo sandbox.
               </p>
             </div>
 
-            <div className="flex flex-col gap-3 sm:gap-4">
+            <div className="flex flex-col gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={handleSignIn}
@@ -122,16 +128,29 @@ export function AuthGate({ onOpenSearch }: { onOpenSearch: () => void }) {
                 <span>{signingIn ? 'Signing in...' : 'Continue with Google'}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={onOpenSearch}
-                className="cta-press w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3 rounded-xl bg-m3-bg hover:bg-slate-200/70 border border-m3-outline text-m3-onSurface text-sm font-bold transition cursor-pointer whitespace-nowrap"
-              >
-                <span className="material-symbols-rounded text-[19px] text-m3-primary" aria-hidden="true">
-                  person_search
-                </span>
-                <span>Search Student Profiles</span>
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={onOpenSearch}
+                  className="cta-press w-full min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-m3-bg hover:bg-slate-200/70 border border-m3-outline text-m3-onSurface text-sm font-bold transition cursor-pointer whitespace-nowrap"
+                >
+                  <span className="material-symbols-rounded text-[18px] text-m3-primary" aria-hidden="true">
+                    person_search
+                  </span>
+                  <span>Search Profiles</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenDemo}
+                  className="cta-press w-full min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-sm font-bold transition cursor-pointer whitespace-nowrap"
+                >
+                  <span className="material-symbols-rounded text-[18px] text-emerald-700" aria-hidden="true">
+                    play_circle
+                  </span>
+                  <span>Try Demo</span>
+                </button>
+              </div>
 
               {authError && (
                 <div

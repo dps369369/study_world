@@ -64,6 +64,28 @@ service cloud.firestore {
       return val is string && (val == 'unassessed' || val == 'assessed' || val == 'pending');
     }
 
+    function isValidFourthSubjectKey(val) {
+      return val is string && (val == 'biology' || val == 'higher-math');
+    }
+
+    function isValidNullableBreakdownPart(val, maxVal) {
+      return val == null || (val is int && val >= 0 && val <= maxVal);
+    }
+
+    function isValidNullableBreakdownMap(val) {
+      return val == null || (
+        val is map
+        && val.keys().hasOnly(['mcq', 'cq', 'written'])
+        && (!('mcq' in val) || isValidNullableBreakdownPart(val.mcq, 30))
+        && (!('cq' in val) || isValidNullableBreakdownPart(val.cq, 70))
+        && (!('written' in val) || isValidNullableBreakdownPart(val.written, 100))
+      );
+    }
+
+    function isValidNullableBreakdownText(val) {
+      return val == null || (val is string && val.size() <= 160);
+    }
+
     function isValidTrackId(val) {
       return val is string && (val == 'medical' || val == 'dhaka-university');
     }
@@ -198,9 +220,10 @@ service cloud.firestore {
 
     function isValidWorkspaceMeta(data, userId) {
       return data.keys().hasAll(['userId', 'initializedAt', 'updatedAt'])
-        && data.keys().hasOnly(['userId', 'lastCarriedForwardSatIso', 'initializedAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'lastCarriedForwardSatIso', 'fourthSubjectKey', 'initializedAt', 'updatedAt'])
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid
         && (!('lastCarriedForwardSatIso' in data) || isValidNullableIsoDate(data.lastCarriedForwardSatIso))
+        && (!('fourthSubjectKey' in data) || isValidFourthSubjectKey(data.fourthSubjectKey))
         && data.initializedAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -228,12 +251,14 @@ service cloud.firestore {
 
     function isValidPotentialMarkPaper(data, userId, subjectId) {
       return data.keys().hasAll(['userId', 'subjectId', 'previousMark', 'currentMark', 'targetMark', 'status', 'history', 'updatedAt'])
-        && data.keys().hasOnly(['userId', 'subjectId', 'previousMark', 'currentMark', 'targetMark', 'status', 'history', 'lastAssessedWeekIso', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'subjectId', 'previousMark', 'currentMark', 'targetMark', 'marks', 'prevMarks', 'status', 'history', 'lastAssessedWeekIso', 'updatedAt'])
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid
         && isValidSubjectId(data.subjectId) && data.subjectId == subjectId
         && isValidNullableMark(data.previousMark)
         && isValidNullableMark(data.currentMark)
         && isValidNullableMark(data.targetMark)
+        && (!('marks' in data) || isValidNullableBreakdownMap(data.marks))
+        && (!('prevMarks' in data) || isValidNullableBreakdownMap(data.prevMarks))
         && isValidPaperStatus(data.status)
         && isValidMarkHistoryList(data.history)
         && (!('lastAssessedWeekIso' in data) || isValidNullableIsoDate(data.lastAssessedWeekIso))
@@ -242,7 +267,7 @@ service cloud.firestore {
 
     function isValidPotentialMarkHistoryEntry(data, userId, entryId) {
       return data.keys().hasAll(['userId', 'entryId', 'week', 'date', 'weekIso', 'subjectId', 'prev', 'mark', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['userId', 'entryId', 'week', 'date', 'weekIso', 'subjectId', 'prev', 'mark', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'entryId', 'week', 'date', 'weekIso', 'subjectId', 'prev', 'mark', 'marks', 'breakdown', 'status', 'createdAt', 'updatedAt'])
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid
         && isValidId(data.entryId) && data.entryId == entryId
         && data.week is string && data.week.size() >= 1 && data.week.size() <= 40
@@ -251,6 +276,8 @@ service cloud.firestore {
         && isValidSubjectId(data.subjectId)
         && isValidNullableMark(data.prev)
         && isValidNullableMark(data.mark)
+        && (!('marks' in data) || isValidNullableBreakdownMap(data.marks))
+        && (!('breakdown' in data) || isValidNullableBreakdownText(data.breakdown))
         && isValidPaperStatus(data.status)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -487,7 +514,7 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().initializedAt == existing().initializedAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['lastCarriedForwardSatIso', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['lastCarriedForwardSatIso', 'fourthSubjectKey', 'updatedAt']);
         allow delete: if false;
       }
 
@@ -548,7 +575,7 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['targetMark', 'updatedAt'])
             || (
               isSaturday()
-              && incoming().diff(existing()).affectedKeys().hasOnly(['previousMark', 'currentMark', 'targetMark', 'status', 'history', 'lastAssessedWeekIso', 'updatedAt'])
+              && incoming().diff(existing()).affectedKeys().hasOnly(['previousMark', 'currentMark', 'targetMark', 'marks', 'prevMarks', 'status', 'history', 'lastAssessedWeekIso', 'updatedAt'])
             )
           );
         allow delete: if false;
@@ -574,7 +601,7 @@ service cloud.firestore {
           && incoming().entryId == existing().entryId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['prev', 'mark', 'status', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['prev', 'mark', 'marks', 'breakdown', 'status', 'updatedAt']);
         allow delete: if false;
       }
 

@@ -15,6 +15,7 @@ import {
   writeBatch,
   type Timestamp,
 } from 'firebase/firestore';
+import { isDemoUserId } from '../data/demoWorkspace';
 import {
   UNIVERSAL_ACADEMIC_DATA,
   createNewStudentEmptyData,
@@ -26,7 +27,9 @@ import type {
   AdmissionTrackId,
   CollegeExamRecord,
   CustomTopicRecord,
+  FourthSubjectKey,
   PaperStatus,
+  PotentialMarkBreakdown,
   PotentialMarkHistoryEntry,
   PotentialMarkPaperRecord,
   PublicAdmissionProofMeta,
@@ -57,6 +60,11 @@ import {
   normalizeHandle,
   safeExternalPhotoUrl,
 } from '../utils/publicProfile';
+import {
+  formatPaperBreakdown,
+  getEmptyBreakdown,
+  normalizeBreakdown,
+} from '../utils/potentialMark';
 import { OperationType, db, handleFirestoreError } from './firebase';
 
 function safeUserDisplayName(user: User): string {
@@ -107,6 +115,7 @@ export async function ensureAndLoadUserWorkspace(user: User): Promise<StudentWor
       batch.set(metaRef, {
         userId: uid,
         lastCarriedForwardSatIso: null,
+        fourthSubjectKey: 'biology',
         initializedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -125,6 +134,8 @@ export async function ensureAndLoadUserWorkspace(user: User): Promise<StudentWor
           previousMark: null,
           currentMark: null,
           targetMark: null,
+          marks: getEmptyBreakdown(sub.subjectId),
+          prevMarks: null,
           status: 'unassessed',
           history: [],
           lastAssessedWeekIso: null,
@@ -150,7 +161,10 @@ export async function ensureAndLoadUserWorkspace(user: User): Promise<StudentWor
   }
 
   // Existing user: refresh profile display info only if needed, then load all subcollections
-  const metaData = metaSnap.data() as { lastCarriedForwardSatIso?: string | null };
+  const metaData = metaSnap.data() as {
+    lastCarriedForwardSatIso?: string | null;
+    fourthSubjectKey?: FourthSubjectKey;
+  };
   const workspace = createNewStudentEmptyData({
     userId: uid,
     displayName,
@@ -158,6 +172,8 @@ export async function ensureAndLoadUserWorkspace(user: User): Promise<StudentWor
     photoURL,
   });
   workspace.lastCarriedForwardSatIso = metaData.lastCarriedForwardSatIso ?? null;
+  workspace.fourthSubjectKey =
+    metaData.fourthSubjectKey === 'higher-math' ? 'higher-math' : 'biology';
 
   try {
     const [
@@ -235,6 +251,8 @@ export async function ensureAndLoadUserWorkspace(user: User): Promise<StudentWor
         previousMark: typeof p.previousMark === 'number' ? p.previousMark : null,
         currentMark: typeof p.currentMark === 'number' ? p.currentMark : null,
         targetMark: typeof p.targetMark === 'number' ? p.targetMark : null,
+        marks: p.marks ? normalizeBreakdown(p.subjectId, p.marks) : getEmptyBreakdown(p.subjectId),
+        prevMarks: p.prevMarks ? normalizeBreakdown(p.subjectId, p.prevMarks) : null,
         status: (p.status as PaperStatus) || 'unassessed',
         history: Array.isArray(p.history) ? p.history.filter((n): n is number => typeof n === 'number') : [],
         lastAssessedWeekIso: typeof p.lastAssessedWeekIso === 'string' ? p.lastAssessedWeekIso : null,
@@ -247,6 +265,8 @@ export async function ensureAndLoadUserWorkspace(user: User): Promise<StudentWor
           previousMark: null,
           currentMark: null,
           targetMark: null,
+          marks: getEmptyBreakdown(sub.subjectId),
+          prevMarks: null,
           status: 'unassessed',
           history: [],
           lastAssessedWeekIso: null,
@@ -264,6 +284,8 @@ export async function ensureAndLoadUserWorkspace(user: User): Promise<StudentWor
         subjectId: h.subjectId,
         prev: typeof h.prev === 'number' ? h.prev : null,
         mark: typeof h.mark === 'number' ? h.mark : null,
+        marks: h.marks ? normalizeBreakdown(h.subjectId, h.marks) : null,
+        breakdown: typeof h.breakdown === 'string' ? h.breakdown : null,
         status: h.status,
       });
     });
@@ -362,16 +384,21 @@ export async function ensureAndLoadUserWorkspace(user: User): Promise<StudentWor
         const newHistoryEntries: PotentialMarkHistoryEntry[] = [];
 
         for (const p of changedPapers) {
+          const safeMarks = p.marks ? normalizeBreakdown(p.subjectId, p.marks) : getEmptyBreakdown(p.subjectId);
+          const safePrevMarks = p.prevMarks ? normalizeBreakdown(p.subjectId, p.prevMarks) : null;
           cfBatch.update(doc(db, 'users', uid, 'potentialMarks', p.subjectId), {
             previousMark: p.previousMark,
             currentMark: p.currentMark,
             targetMark: p.targetMark,
+            marks: safeMarks,
+            prevMarks: safePrevMarks,
             status: p.status,
             history: p.history.slice(-260),
             lastAssessedWeekIso: p.lastAssessedWeekIso,
             updatedAt: serverTimestamp(),
           });
           const entryId = `wk-${satInfo.mostRecentSatIso}-${p.subjectId}`;
+          const breakdownText = formatPaperBreakdown(p) || null;
           const historyEntry: PotentialMarkHistoryEntry = {
             entryId,
             week: weekLabel,
@@ -380,6 +407,8 @@ export async function ensureAndLoadUserWorkspace(user: User): Promise<StudentWor
             subjectId: p.subjectId,
             prev: p.previousMark,
             mark: p.currentMark,
+            marks: safeMarks,
+            breakdown: breakdownText ? sanitizeText(breakdownText, 160) : null,
             status: p.status,
           };
           newHistoryEntries.push(historyEntry);
@@ -423,6 +452,7 @@ export async function persistSubjectProgress(
   completedChapterIds: string[],
   completedTopicIds: string[]
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/subjectProgress/${subjectId}`;
   try {
     await setDoc(doc(db, 'users', userId, 'subjectProgress', subjectId), {
@@ -441,6 +471,7 @@ export async function persistAddCustomTopic(
   userId: string,
   topic: CustomTopicRecord
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/customTopics/${topic.topicId}`;
   try {
     await setDoc(doc(db, 'users', userId, 'customTopics', topic.topicId), {
@@ -460,6 +491,7 @@ export async function persistDeleteCustomTopic(
   userId: string,
   topicId: string
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/customTopics/${topicId}`;
   try {
     await deleteDoc(doc(db, 'users', userId, 'customTopics', topicId));
@@ -473,10 +505,27 @@ export async function persistPotentialMarkTarget(
   subjectId: string,
   targetMark: number | null
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/potentialMarks/${subjectId}`;
   try {
     await updateDoc(doc(db, 'users', userId, 'potentialMarks', subjectId), {
       targetMark,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function persistFourthSubject(
+  userId: string,
+  fourthSubjectKey: FourthSubjectKey
+): Promise<void> {
+  if (isDemoUserId(userId)) return;
+  const path = `users/${userId}/settings/workspace`;
+  try {
+    await updateDoc(doc(db, 'users', userId, 'settings', 'workspace'), {
+      fourthSubjectKey,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -489,42 +538,78 @@ export async function persistPotentialMarkScore(
   paper: PotentialMarkPaperRecord,
   historyEntry: PotentialMarkHistoryEntry
 ): Promise<void> {
-  const path = `users/${userId}/potentialMarks/${paper.subjectId}`;
+  await persistBatchPotentialMarks(userId, [{ paper, historyEntry }]);
+}
+
+export async function persistBatchPotentialMarks(
+  userId: string,
+  updates: Array<{ paper: PotentialMarkPaperRecord; historyEntry: PotentialMarkHistoryEntry }>
+): Promise<void> {
+  if (isDemoUserId(userId) || !updates.length) return;
+  const path = `users/${userId}/potentialMarks (batch)`;
   try {
+    const existingSnaps = await Promise.all(
+      updates.map(({ historyEntry }) =>
+        getDoc(doc(db, 'users', userId, 'potentialMarkHistory', historyEntry.entryId))
+      )
+    );
+
     const batch = writeBatch(db);
-    batch.update(doc(db, 'users', userId, 'potentialMarks', paper.subjectId), {
-      previousMark: paper.previousMark,
-      currentMark: paper.currentMark,
-      targetMark: paper.targetMark,
-      status: paper.status,
-      history: paper.history.slice(-260),
-      lastAssessedWeekIso: paper.lastAssessedWeekIso,
-      updatedAt: serverTimestamp(),
+    updates.forEach(({ paper, historyEntry }, idx) => {
+      const safeMarks: PotentialMarkBreakdown = paper.marks
+        ? normalizeBreakdown(paper.subjectId, paper.marks)
+        : getEmptyBreakdown(paper.subjectId);
+      const safePrevMarks: PotentialMarkBreakdown | null = paper.prevMarks
+        ? normalizeBreakdown(paper.subjectId, paper.prevMarks)
+        : null;
+
+      batch.update(doc(db, 'users', userId, 'potentialMarks', paper.subjectId), {
+        previousMark: paper.previousMark,
+        currentMark: paper.currentMark,
+        targetMark: paper.targetMark,
+        marks: safeMarks,
+        prevMarks: safePrevMarks,
+        status: paper.status,
+        history: paper.history.slice(-260),
+        lastAssessedWeekIso: paper.lastAssessedWeekIso,
+        updatedAt: serverTimestamp(),
+      });
+
+      const histRef = doc(db, 'users', userId, 'potentialMarkHistory', historyEntry.entryId);
+      const histMarks: PotentialMarkBreakdown | null = historyEntry.marks
+        ? normalizeBreakdown(historyEntry.subjectId, historyEntry.marks)
+        : null;
+      const breakdownText = historyEntry.breakdown
+        ? sanitizeText(historyEntry.breakdown, 160)
+        : null;
+
+      if (existingSnaps[idx].exists()) {
+        batch.update(histRef, {
+          prev: historyEntry.prev,
+          mark: historyEntry.mark,
+          marks: histMarks,
+          breakdown: breakdownText,
+          status: historyEntry.status,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(histRef, {
+          userId,
+          entryId: historyEntry.entryId,
+          week: sanitizeText(historyEntry.week, 40),
+          date: sanitizeText(historyEntry.date, 40),
+          weekIso: historyEntry.weekIso,
+          subjectId: historyEntry.subjectId,
+          prev: historyEntry.prev,
+          mark: historyEntry.mark,
+          marks: histMarks,
+          breakdown: breakdownText,
+          status: historyEntry.status,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
     });
-    const histRef = doc(db, 'users', userId, 'potentialMarkHistory', historyEntry.entryId);
-    const existingHist = await getDoc(histRef);
-    if (existingHist.exists()) {
-      batch.update(histRef, {
-        prev: historyEntry.prev,
-        mark: historyEntry.mark,
-        status: historyEntry.status,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      batch.set(histRef, {
-        userId,
-        entryId: historyEntry.entryId,
-        week: sanitizeText(historyEntry.week, 40),
-        date: sanitizeText(historyEntry.date, 40),
-        weekIso: historyEntry.weekIso,
-        subjectId: historyEntry.subjectId,
-        prev: historyEntry.prev,
-        mark: historyEntry.mark,
-        status: historyEntry.status,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -536,6 +621,7 @@ export async function persistCollegeExam(
   exam: CollegeExamRecord,
   isNew: boolean
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/collegeExams/${exam.examId}`;
   try {
     const ref = doc(db, 'users', userId, 'collegeExams', exam.examId);
@@ -566,6 +652,7 @@ export async function persistDeleteCollegeExam(
   userId: string,
   examId: string
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/collegeExams/${examId}`;
   try {
     await deleteDoc(doc(db, 'users', userId, 'collegeExams', examId));
@@ -580,6 +667,7 @@ export async function persistAdmissionNextDate(
   nextExamDate: string | null,
   maxMarks: number
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/admissionTracks/${trackId}`;
   try {
     await updateDoc(doc(db, 'users', userId, 'admissionTracks', trackId), {
@@ -598,6 +686,7 @@ export async function persistAddAdmissionRecord(
   proof?: PreparedProofFile | null,
   publishPublicProof = false
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/admissionRecords/${record.recordId}`;
   try {
     const batch = writeBatch(db);
@@ -649,6 +738,7 @@ export async function persistAttachAdmissionProof(
   proof: PreparedProofFile,
   publishPublicProof = false
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   if (!isSafeProofDataUrl(proof.dataUrl, proof.mimeType)) {
     throw new Error('Proof file failed security validation.');
   }
@@ -724,6 +814,7 @@ export async function persistRemoveAdmissionProof(
   userId: string,
   recordId: string
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/admissionProofs/${recordId}`;
   try {
     const batch = writeBatch(db);
@@ -745,6 +836,7 @@ export async function persistDeleteAdmissionRecord(
   userId: string,
   recordId: string
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/admissionRecords/${recordId}`;
   try {
     const batch = writeBatch(db);
@@ -766,6 +858,9 @@ export async function fetchAdmissionProof(options: {
   scope: 'private' | 'public';
 }): Promise<AdmissionExamProofPayload | null> {
   const { ownerUserId, recordId, scope } = options;
+  if (isDemoUserId(ownerUserId)) {
+    return null;
+  }
   if (!SAFE_ID_PATTERN.test(ownerUserId) || !SAFE_ID_PATTERN.test(recordId)) {
     return null;
   }
@@ -802,6 +897,7 @@ export async function persistAddRevisions(
   userId: string,
   items: RevisionItemRecord[]
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/revisions`;
   try {
     const batch = writeBatch(db);
@@ -838,6 +934,7 @@ export async function persistRevisionStatus(
   completedAtIso: string | null = status === 'completed' ? getTodayISO() : null,
   lastRevisedIso: string | null = status === 'completed' ? getTodayISO() : null
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/revisions/${revisionId}`;
   try {
     await updateDoc(doc(db, 'users', userId, 'revisions', revisionId), {
@@ -855,6 +952,7 @@ export async function persistDeleteRevision(
   userId: string,
   revisionId: string
 ): Promise<void> {
+  if (isDemoUserId(userId)) return;
   const path = `users/${userId}/revisions/${revisionId}`;
   try {
     await deleteDoc(doc(db, 'users', userId, 'revisions', revisionId));
@@ -867,7 +965,7 @@ export async function persistDeleteAllRevisions(
   userId: string,
   revisionIds: string[]
 ): Promise<void> {
-  if (!revisionIds.length) return;
+  if (isDemoUserId(userId) || !revisionIds.length) return;
   const path = `users/${userId}/revisions`;
   const chunkSize = 400;
   try {
@@ -969,6 +1067,7 @@ function mapPublicAdmissionRecords(rawList: unknown): PublicAdmissionProofMeta[]
 }
 
 export async function persistPublicProfile(workspace: StudentWorkspaceData): Promise<void> {
+  if (isDemoUserId(workspace.userId)) return;
   const snapshot = buildPublicProfileSnapshot(workspace);
   if (!snapshot.handle || !isValidHandle(snapshot.handle)) {
     return;
